@@ -1,0 +1,66 @@
+info:
+  name: invites-decline (ปฏิเสธคำเชิญ)
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{sale_uat}}/api/v1/bukkhon/invites/{{bukkhon_member_id}}/decline"
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  # POST /api/v1/bukkhon/invites/{member_id}/decline — ปฏิเสธคำเชิญเข้าบริษัท
+
+  > token: `{{token}}` จาก `Auth / login-bukkhon (1–3)` เท่านั้น · ยิงที่ subdomain ของบริษัท · 10 ครั้ง/นาที
+  > ⚠️ **ผู้ใช้ต้องกดเอง** · ปฏิเสธแล้วย้อนไม่ได้ ต้องให้บริษัทเชิญใหม่
+
+  ```
+  POST /api/v1/bukkhon/invites/{member_id}/decline
+  Authorization: Bearer <JWT>
+  Accept: application/json
+  ```
+
+  ## Request
+
+  | ตัวแปร | ที่อยู่ | บังคับ | ชนิด | ความหมาย |
+  |---|---|:---:|---|---|
+  | `member_id` | path | ✅ | UUID | `items[].member_id` จาก `invites-list` · ไม่ใช่ UUID = `404` · ใน Bruno ใช้ `{{bukkhon_member_id}}` |
+
+  **ไม่มี body** · คำเชิญที่หมดอายุแล้วก็ปฏิเสธได้ (ใช้เอาออกจากรายการ)
+
+  ## Response — `200`
+
+  ```json
+  { "success": true, "message": "ปฏิเสธคำเชิญแล้ว" }
+  ```
+
+  | ฟิลด์ | ชนิด | ความหมาย |
+  |---|---|---|
+  | `success` | bool | `true` |
+  | `message` | string | แสดงผู้ใช้ได้เลย |
+
+  หลังปฏิเสธ ระบบล้างรายการที่จำไว้ให้ → เรียก `invites-list` ใหม่ได้รายการล่าสุดทันที
+
+  ## Error
+
+  รูป: `{ "success": false, "code": "…", "message": "…" }`
+
+  | HTTP | `code` | `message` | แอปควรทำ |
+  |---|---|---|---|
+  | 403 | `bukkhon_login_required` | `รับหรือปฏิเสธคำเชิญได้เมื่อเข้าสู่ระบบด้วย BukkhonID` | token จาก `/login` เดิม |
+  | 404 | `invite_not_found` | `ไม่พบคำเชิญนี้แล้ว — อาจถูกยกเลิก หรือมีการส่งลิงก์ใหม่` | โหลดรายการใหม่ |
+  | 403 | `invite_contact_mismatch` | `คำเชิญนี้ไม่ได้ส่งถึงบัญชี BukkhonID ที่คุณใช้อยู่` | แสดงข้อความ |
+  | 409 | `already_member` · `company_closed` | `คุณเป็นสมาชิกของบริษัทนี้อยู่แล้ว` · `บริษัทนี้ปิดแล้วที่ BukkhonID` | โหลดรายการใหม่ |
+  | 410 | `invite_expired` | `คำเชิญนี้หมดอายุแล้ว …` | (ปกติปฏิเสธคำเชิญหมดอายุได้ — ถ้า BukkhonID ตอบนี้ให้โหลดรายการใหม่) |
+  | 422 | `bukkhon_error` | ข้อความจาก BukkhonID | แสดงข้อความ |
+  | 503 | `bukkhon_unavailable` | `ตอนนี้ติดต่อ BukkhonID ไม่ได้ กรุณาลองใหม่อีกครั้ง` | ให้กดใหม่ |
+  | 404 | — | (หน้า 404 ของ Laravel) | `member_id` ไม่ใช่ UUID |
+  | 401 / 403 / 429 | ดูหน้า docs ของโฟลเดอร์ | | |

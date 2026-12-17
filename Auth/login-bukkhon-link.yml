@@ -1,0 +1,84 @@
+info:
+  name: login-bukkhon (3 ผูกบัญชีเดิม)
+  type: http
+  seq: 11
+
+http:
+  method: POST
+  url: https://uat-followonecrm.com/api/v1/login/bukkhon/link
+  body:
+    type: json
+    data: |-
+      {
+        "link_token": "{{bukkhon_link_token}}",
+        "username": "integracore",
+        "password": "integracore"
+      }
+  auth:
+    type: none
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        // ผูกสำเร็จ → เก็บ token เหมือน login · link_token ถูกเผาแล้ว ล้างทิ้ง
+        const b = res.body || {};
+        if (res.status === 200 && b.token && b.token.access_token) {
+          bru.setEnvVar("token", b.token.access_token);
+          bru.setEnvVar("token_expires_at", String(Date.now() + (b.token.expires_in || 3600) * 1000));
+          bru.setEnvVar("bukkhon_link_token", "");
+          // JWT ใช้ได้กับ subdomain ของบริษัทเท่านั้น — ตั้ง sale_uat ให้ตรงกับ company.api_url ก่อนยิงเส้นอื่น
+          if (b.company && b.company.api_url) console.log("ตั้ง sale_uat = " + b.company.api_url.replace(/\/api\/v1\/?$/, ""));
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  # POST /api/v1/login/bukkhon/link — เข้าสู่ระบบผ่าน BukkhonID (ขั้น 3: ผูกบัญชีเดิม)
+
+  > public · ยิงที่โดเมนกลางได้ · ใช้เฉพาะตอนขั้น 1 หรือ 2 ตอบ `409 link_required` · `{{bukkhon_link_token}}` ได้อัตโนมัติจาก script ของขั้นนั้น
+
+  บริษัทยังไม่รู้จักบัญชี BukkhonID นี้ → ให้ผู้ใช้ยืนยันด้วยชื่อผู้ใช้/รหัสผ่านเดิม**ครั้งเดียว** ครั้งต่อไปเข้าได้ทันที
+  แอปแสดงฟอร์มชื่อผู้ใช้/รหัสผ่าน พร้อมบอกชื่อบริษัท (`company.name` จาก 409)
+
+  ## แบบที่ 1 — ยืนยันบัญชีเดิม
+
+  ```bash
+  curl -s -X POST "https://followonecrm.com/api/v1/login/bukkhon/link" \
+    -H "Accept: application/json" -H "Content-Type: application/json" \
+    -d '{"link_token":"eyJpdiI6…","username":"somchai","password":"…"}'
+  ```
+
+  ## แบบที่ 2 — "ฉันเป็นพนักงานใหม่" (เฉพาะเมื่อ 409 ตอบ `can_create: true`)
+
+  ```json
+  { "link_token": "eyJpdiI6…", "create_new": true }
+  ```
+
+  ไม่ต้องส่งชื่อผู้ใช้/รหัสผ่าน → สร้างบัญชีใหม่แล้วตอบ 200 · กดซ้ำได้บัญชีเดิม ไม่สร้างซ้ำ · ที่นั่งเต็ม (`seat_full`) แอดมินเพิ่มให้แล้วกดใหม่ได้ด้วย token เดิม
+
+  | ฟิลด์ | บังคับ | หมายเหตุ |
+  |---|:---:|---|
+  | `link_token` | ✅ | จาก 409 · ใช้ได้ 10 นาที · รหัสผิดลองใหม่ได้ด้วย token เดิม · ผูกสำเร็จแล้ว token ถูกเผา |
+  | `username` | ✅ (ยกเว้น `create_new`) | ชื่อผู้ใช้เดิมในบริษัทนี้ |
+  | `password` | ✅ (ยกเว้น `create_new`) | รหัสผ่านเดิม |
+  | `create_new` | | `true` = ขอบัญชีใหม่ |
+
+  ## Response — `200`
+  แบบเดียวกับ `login-bukkhon (2 เลือกบริษัท)` (JWT + `company.api_url`) · script เก็บ `{{token}}` ให้
+
+  ## Error
+  | HTTP | `code` | ความหมาย |
+  |---|---|---|
+  | 401 | `link_token_expired` | หมดเวลา / ใช้แล้ว → เริ่ม login ใหม่ |
+  | 401 | `invalid_credentials` | ชื่อผู้ใช้หรือรหัสผ่านเดิมผิด |
+  | 429 | `too_many_attempts` | ผิดเกิน 5 ครั้ง พัก 15 นาที (นับรวมกับหน้าเว็บ) |
+  | 409 | `account_linked_elsewhere` | บัญชีเดิมนี้ผูกกับ BukkhonID คนอื่นแล้ว → ติดต่อแอดมิน |
+  | 409 | `bukkhon_linked_elsewhere` | BukkhonID นี้ผูกกับผู้ใช้อื่นในบริษัทแล้ว → ติดต่อแอดมิน |
+  | 403 | `account_closed` | บัญชีถูกแอดมินปิดแล้ว |
+  | 403 | `not_invited` · `seat_full` · `in_progress` | ดูตารางในแท็บ Docs ของ `login-bukkhon (1 ส่ง code)` |
+  | 429 | — | ยิงถี่เกิน 10 ครั้ง/นาที |

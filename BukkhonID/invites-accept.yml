@@ -1,0 +1,120 @@
+info:
+  name: invites-accept (รับคำเชิญ)
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{sale_uat}}/api/v1/bukkhon/invites/{{bukkhon_member_id}}/accept"
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        // เข้าบริษัทนั้นได้ → เก็บ bukkhon_token + รหัสบริษัท ไว้ให้ Auth / login-bukkhon (2 เลือกบริษัท)
+        const b = res.body || {};
+        if (res.status === 200 && b.can_enter && b.bukkhon_token) {
+          bru.setEnvVar("bukkhon_token", b.bukkhon_token);
+          if (b.company && b.company.code) bru.setEnvVar("bukkhon_invite_company", b.company.code);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  # POST /api/v1/bukkhon/invites/{member_id}/accept — รับคำเชิญเข้าบริษัท
+
+  > token: `{{token}}` จาก `Auth / login-bukkhon (1–3)` เท่านั้น · ยิงที่ subdomain ของบริษัท · 10 ครั้ง/นาที
+  > ⚠️ **ผู้ใช้ต้องกดเอง** ห้ามรับให้อัตโนมัติ · รับแล้วย้อนไม่ได้ (ผู้ใช้เป็นสมาชิกบริษัทนั้นที่ BukkhonID ทันที)
+
+  ```
+  POST /api/v1/bukkhon/invites/{member_id}/accept
+  Authorization: Bearer <JWT>
+  Accept: application/json
+  ```
+
+  ## Request
+
+  | ตัวแปร | ที่อยู่ | บังคับ | ชนิด | ความหมาย |
+  |---|---|:---:|---|---|
+  | `member_id` | path | ✅ | UUID | `items[].member_id` จาก `invites-list` · ไม่ใช่ UUID = `404` (ไม่ถึง controller) · ใน Bruno ใช้ `{{bukkhon_member_id}}` |
+
+  **ไม่มี body** · ระบบส่งอีเมล / เบอร์ / ชื่อของผู้ใช้ปัจจุบันไปใช้ตรวจสิทธิ์เข้าบริษัทนั้นเอง
+
+  ## Response 1 — รับแล้ว เข้าบริษัทนั้นได้เลย `200`
+
+  ```json
+  {
+    "success": true,
+    "message": "รับคำเชิญของ บริษัท เบต้า จำกัด แล้ว",
+    "company": { "code": "beta", "name": "บริษัท เบต้า จำกัด" },
+    "role": "MEMBER",
+    "can_enter": true,
+    "bukkhon_token": "eyJpdiI6…",
+    "expires_in": 600
+  }
+  ```
+
+  | ฟิลด์ | ชนิด | ความหมาย |
+  |---|---|---|
+  | `success` | bool | `true` |
+  | `message` | string | ข้อความยืนยัน แสดงผู้ใช้ได้เลย |
+  | `company.code` | string | รหัสบริษัทที่รับ (ตัวเล็ก) — ใช้เป็น `company` ใน `login/bukkhon/company` |
+  | `company.name` | string | ชื่อบริษัท |
+  | `role` | string | สิทธิ์ที่ได้ที่ BukkhonID: `MEMBER` · `ADMIN` · `OWNER` |
+  | `can_enter` | bool | `true` = เข้า Followone CRM ของบริษัทนั้นได้ |
+  | `bukkhon_token` | string | ตั๋วเลือกบริษัท (ชนิดเดียวกับที่ได้จาก `login/bukkhon`) · **อายุ 10 นาที** · ใช้ซ้ำได้ภายในเวลานั้น |
+  | `expires_in` | int | อายุของ `bukkhon_token` เป็นวินาที (`600`) |
+
+  **สลับไปบริษัทนั้น** → เรียก `POST /api/v1/login/bukkhon/company` ด้วย `{ "bukkhon_token": "…", "company": "beta" }`
+  (`Auth / login-bukkhon (2 เลือกบริษัท)` — ยิงที่โดเมนกลางหรือ subdomain ไหนก็ได้) → ได้ JWT + `api_url` ใหม่ หรือ `409 link_required` ฯลฯ
+  ไม่สลับตอนนี้ก็ได้ — ผู้ใช้เลือกบริษัทนั้นได้ตอน login ครั้งหน้า · token ปัจจุบันยังใช้กับบริษัทเดิมได้ตามปกติ
+
+  > ระบบตรวจล่วงหน้าแค่ "บริษัทใช้ระบบนี้ไหม" กับ "ผู้ใช้มีสิทธิ์ได้บัญชีไหม" · ด่านอื่น (ที่นั่งเต็ม · บัญชีถูกปิด · แพ็กเกจหมด) ตรวจตอนเรียก `login/bukkhon/company` ตามปกติ
+
+  ## Response 2 — รับแล้ว แต่ยังเข้าแอปนี้ของบริษัทนั้นไม่ได้ `200`
+
+  ```json
+  {
+    "success": true,
+    "message": "รับคำเชิญแล้ว คุณเป็นสมาชิกของ บริษัท เบต้า จำกัด ที่ BukkhonID — แต่บริษัทนี้ยังไม่ได้ใช้ Followone CRM",
+    "company": { "code": "beta", "name": "บริษัท เบต้า จำกัด" },
+    "role": "MEMBER",
+    "can_enter": false
+  }
+  ```
+
+  - `can_enter: false` · **ไม่มี** `bukkhon_token` และ `expires_in`
+  - คำเชิญถูกรับแล้วจริง (เป็นสมาชิกที่ BukkhonID) — แสดง `message` ให้ผู้ใช้ตรง ๆ แล้วโหลดรายการคำเชิญใหม่
+
+  `message` มี 2 แบบ:
+  | กรณี | `message` |
+  |---|---|
+  | บริษัทยังไม่ใช้ Followone CRM | `รับคำเชิญแล้ว คุณเป็นสมาชิกของ {ชื่อบริษัท} ที่ BukkhonID — แต่บริษัทนี้ยังไม่ได้ใช้ Followone CRM` |
+  | เชิญจากโปรแกรมอื่น ไม่ได้เชิญเข้าระบบนี้ | `รับคำเชิญแล้ว คุณเป็นสมาชิกของ {ชื่อบริษัท} ที่ BukkhonID — แต่ยังเข้า Followone CRM ของบริษัทนี้ไม่ได้ ให้ผู้ดูแลบริษัทเพิ่มคุณที่ ตั้งค่า → สมาชิก BukkhonID → เพิ่มจากโปรแกรมอื่น` |
+
+  ## Error
+
+  รูป: `{ "success": false, "code": "…", "message": "ข้อความภาษาไทย แสดงได้เลย" }`
+
+  | HTTP | `code` | `message` | แอปควรทำ |
+  |---|---|---|---|
+  | 403 | `bukkhon_login_required` | `รับหรือปฏิเสธคำเชิญได้เมื่อเข้าสู่ระบบด้วย BukkhonID` | token จาก `/login` เดิม → ซ่อนปุ่ม / ให้ login ผ่าน BukkhonID |
+  | 404 | `invite_not_found` | `ไม่พบคำเชิญนี้แล้ว — อาจถูกยกเลิก หรือมีการส่งลิงก์ใหม่` | โหลด `invites-list` ใหม่ |
+  | 410 | `invite_expired` | `คำเชิญนี้หมดอายุแล้ว กรุณาขอให้ผู้ดูแลบริษัทเชิญใหม่` | รับไม่ได้ · ให้ปฏิเสธเพื่อเอาออกจากรายการ |
+  | 403 | `invite_contact_mismatch` | `คำเชิญนี้ไม่ได้ส่งถึงบัญชี BukkhonID ที่คุณใช้อยู่` | แสดงข้อความ |
+  | 409 | `already_member` | `คุณเป็นสมาชิกของบริษัทนี้อยู่แล้ว` | โหลดรายการใหม่ |
+  | 409 | `company_closed` | `บริษัทนี้ปิดแล้วที่ BukkhonID` | โหลดรายการใหม่ |
+  | 422 | `bukkhon_error` | ข้อความจาก BukkhonID | error อื่นที่ BukkhonID ตอบ — แสดงข้อความ |
+  | 503 | `bukkhon_unavailable` | `ตอนนี้ติดต่อ BukkhonID ไม่ได้ กรุณาลองใหม่อีกครั้ง` | ให้กดใหม่ |
+  | 404 | — | (หน้า 404 ของ Laravel) | `member_id` ไม่ใช่ UUID |
+  | 401 / 403 / 429 | ดูหน้า docs ของโฟลเดอร์ | | |
+
+  ## Script
+  `can_enter: true` → เก็บ `bukkhon_token` ลง `{{bukkhon_token}}` และ `company.code` ลง `{{bukkhon_invite_company}}` → รัน `Auth / login-bukkhon (2 เลือกบริษัท)` ต่อได้เลย (แก้ `company` เป็น `{{bukkhon_invite_company}}`)

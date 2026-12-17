@@ -1,0 +1,161 @@
+info:
+  name: login-bukkhon (1 ส่ง code)
+  type: http
+  seq: 9
+
+http:
+  method: POST
+  url: https://uat-followonecrm.com/api/v1/login/bukkhon
+  body:
+    type: json
+    data: |-
+      {
+        "code": "<code จาก callback>",
+        "code_verifier": "<code_verifier ตัวเดียวกับที่ใช้สร้าง code_challenge>",
+        "redirect_uri": "https://followonecrm.com/sso/app-callback",
+        "nonce": "<nonce ที่ส่งตอน authorize>"
+      }
+  auth:
+    type: none
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        // select_company → เก็บ bukkhon_token ไว้ให้ "login-bukkhon (2 เลือกบริษัท)"
+        // 409 link_required → เก็บ link_token ไว้ให้ "login-bukkhon (3 ผูกบัญชีเดิม)"
+        // 200 logged_in (ส่ง company มา) → เก็บ token เหมือน login
+        const b = res.body || {};
+        if (res.status === 200 && b.status === "select_company" && b.bukkhon_token) {
+          bru.setEnvVar("bukkhon_token", b.bukkhon_token);
+        }
+        if (res.status === 409 && b.code === "link_required" && b.link_token) {
+          bru.setEnvVar("bukkhon_link_token", b.link_token);
+        }
+        if (res.status === 200 && b.token && b.token.access_token) {
+          bru.setEnvVar("token", b.token.access_token);
+          bru.setEnvVar("token_expires_at", String(Date.now() + (b.token.expires_in || 3600) * 1000));
+          // JWT ใช้ได้กับ subdomain ของบริษัทเท่านั้น — ตั้ง sale_uat ให้ตรงกับ company.api_url ก่อนยิงเส้นอื่น
+          if (b.company && b.company.api_url) console.log("ตั้ง sale_uat = " + b.company.api_url.replace(/\/api\/v1\/?$/, ""));
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  # POST /api/v1/login/bukkhon — เข้าสู่ระบบผ่าน BukkhonID (ขั้น 1: ส่ง code)
+
+  > public (ไม่ต้องแนบ token) · ยิงที่**โดเมนกลาง**ได้ · เส้นใหม่ — `POST /login` (username/รหัสผ่าน) และ `login/google` เดิมยังใช้ได้ตามปกติ
+
+  แอปเปิดหน้า login ของ BukkhonID เอง (OAuth + PKCE) → ได้ `code` กลับมาที่ callback → ส่ง `code` ให้เส้นนี้
+  Sale แลก token กับ BukkhonID ที่ backend (secret อยู่ที่ Sale เท่านั้น) ตรวจสมาชิกบริษัท แล้วออก **JWT แบบเดียวกับ `/login`**
+
+  | ขั้น | Request | ได้อะไร |
+  |---|---|---|
+  | 1 | `login-bukkhon (1 ส่ง code)` — เส้นนี้ | รายชื่อบริษัท + `bukkhon_token` · หรือ JWT ถ้าส่ง `company` มา |
+  | 2 | `login-bukkhon (2 เลือกบริษัท)` | JWT · หรือ `409 link_required` |
+  | 3 | `login-bukkhon (3 ผูกบัญชีเดิม)` | JWT (เฉพาะตอนเจอ `link_required`) |
+
+  > ⚠️ **ยังรอ BukkhonID ลงทะเบียน `redirect_uri` ของแอป** (App Link / Universal Link) เข้ากับ client เว็บของเรา — ก่อนนั้นเส้นนี้ตอบ `422 invalid_redirect_uri`
+
+  ---
+
+  ## 1. เปิดหน้า authorize (ฝั่งแอป)
+
+  ```
+  https://bukkhonid.com/oauth/authorize
+    ?response_type=code
+    &client_id={client_id เว็บของ FOLLOWONECRM — ไม่มี client มือถือแยก}
+    &redirect_uri={App Link ของแอป}
+    &scope=openid%20profile%20phone
+    &state={สุ่ม}
+    &nonce={สุ่ม}
+    &code_challenge={BASE64URL(SHA256(code_verifier))}
+    &code_challenge_method=S256
+  ```
+
+  - `code_verifier`: สุ่ม 43–128 ตัว จากชุด `A-Z a-z 0-9 - . _ ~` เก็บไว้จนส่งเส้นนี้
+  - ลองเปิดแอป BukkhonID ก่อน ไม่มีค่อยเปิด `ASWebAuthenticationSession` / Custom Tabs · **ห้ามใช้ WebView** · **ห้ามฝัง `client_secret` ในแอป**
+  - callback: ตรวจ `state` ให้ตรง · มี `?error=` = ไม่ต้องเรียก Sale · ผู้ใช้กดยกเลิกจะไม่มี callback → ปุ่ม login ต้องกดเริ่มใหม่ได้เสมอ
+  - `code` ใช้ได้**ครั้งเดียว ภายใน 60 วินาที** — ส่งทันที อย่า retry ด้วย code เดิม
+
+  **ทดสอบใน Bruno:** สร้าง `code_verifier` + `code_challenge` เอง → เปิด URL ด้านบนในเบราว์เซอร์ → copy `code` จาก URL ที่ถูก redirect → วางใน body แล้วยิงภายใน 60 วินาที
+
+  ## 2. Request
+
+  | ฟิลด์ | บังคับ | หมายเหตุ |
+  |---|:---:|---|
+  | `code` | ✅ | จาก callback |
+  | `code_verifier` | ✅ | ตัวเดียวกับที่ใช้สร้าง `code_challenge` (43–128 ตัว) |
+  | `redirect_uri` | ✅ | **ค่าเดียวกับตอน authorize** ทุกตัวอักษร |
+  | `nonce` | | ส่งถ้าใส่ตอน authorize (แนะนำ) — Sale ตรวจว่าตรงกับใน id_token |
+  | `company` | | รหัสบริษัท ถ้ารู้อยู่แล้ว → ข้ามขั้นเลือกบริษัท ได้คำตอบแบบขั้น 2 |
+
+  > ยิงที่ **subdomain ของบริษัท** (เช่น `https://acme.followonecrm.com/api/v1/login/bukkhon`) = เลือกบริษัทนั้นแล้ว เหมาะกับแอปที่ให้กรอกรหัสบริษัทก่อน
+
+  ## 3. Response — ไม่ระบุบริษัท `200`
+
+  ```json
+  {
+    "success": true,
+    "status": "select_company",
+    "message": "เลือกบริษัทที่ต้องการเข้าใช้งาน",
+    "bukkhon_token": "eyJpdiI6…",
+    "expires_in": 600,
+    "account": { "name": "สมชาย ใจดี", "email": "somchai@example.com" },
+    "companies": [
+      { "code": "acme", "name": "บริษัท เอซีเอ็มอี จำกัด", "role": "OWNER", "state": "ready", "enterable": true, "message": null },
+      { "code": "beta", "name": "บริษัท เบต้า", "role": "MEMBER", "state": "not_enabled", "enterable": false,
+        "message": "บริษัทนี้ยังไม่เปิดใช้ระบบนี้ — ให้เจ้าของบริษัทเข้าระบบนี้ก่อน" }
+    ]
+  }
+  ```
+
+  - แสดงทุกบริษัท · `enterable: false` แสดงเป็นกดไม่ได้พร้อม `message`
+  - `state: "enable"` = ผู้ใช้เป็น OWNER ของบริษัทที่ยังไม่เปิดระบบเรา — กดเข้าได้ Sale เปิดระบบให้เอง
+  - `state: "no_access"` = ผู้ดูแลยังไม่ให้สิทธิ์ใช้ระบบนี้ (`enterable: false`)
+  - มีบริษัทเดียวจะให้ผู้ใช้กดเองหรือเลือกให้อัตโนมัติก็ได้
+  - script เก็บ `bukkhon_token` ลง `{{bukkhon_token}}` ให้อัตโนมัติ
+
+  ## 4. Error (ทุกขั้นตอบรูปเดียวกัน — แยกกรณีด้วย `code`)
+
+  ```json
+  { "success": false, "code": "not_member", "message": "ไม่พบบริษัท หรือคุณไม่ได้เป็นสมาชิก" }
+  ```
+
+  | HTTP | `code` | เส้น | ความหมาย · แอปควรทำ |
+  |---|---|---|---|
+  | 422 | `validation_error` | ทุกเส้น | ข้อมูลไม่ครบ · มี `errors` รายช่อง |
+  | 422 | `invalid_redirect_uri` | 1 | `redirect_uri` ไม่ได้ลงทะเบียน — ค่าตั้งของแอปผิด |
+  | 401 | `invalid_code` | 1 | code หมดอายุ / ใช้ไปแล้ว / verifier ไม่ตรง / nonce ไม่ตรง → **เริ่ม authorize ใหม่** |
+  | 503 | `bukkhon_unavailable` | 1 · 2 | BukkhonID ล่มหรือช้า → ลองใหม่ (ขั้น 1 ต้องเริ่ม authorize ใหม่) |
+  | 503 | `not_configured` | 1 | Sale ยังไม่ได้ตั้งค่า BukkhonID |
+  | 403 | `no_company` | 1 | บัญชียังไม่มีบริษัท → แจ้งให้สร้าง/ขอเชิญที่เว็บ · มี `signup_url` |
+  | 401 | `bukkhon_token_expired` | 2 | เกิน 10 นาที / token ผิด → เริ่ม login ใหม่ |
+  | 403 | `not_member` | 1 · 2 | ไม่ใช่สมาชิก / ถูกถอด / บริษัทปิด |
+  | 403 | `not_enabled` | 1 · 2 | บริษัทยังไม่เปิดระบบเรา และผู้ใช้ไม่ใช่ OWNER → ให้เจ้าของบริษัทเข้าก่อน |
+  | 403 | `no_access` | 1 · 2 | ผู้ดูแลยังไม่ให้สิทธิ์ใช้ระบบนี้ → แจ้งผู้ดูแลบริษัท |
+  | 403 | `not_linked` | 1 · 2 | บริษัทเดิมยังไม่เชื่อม BukkhonID → แอดมินเชื่อมที่เว็บ ระหว่างนี้ใช้ `/login` เดิม |
+  | 403 | `not_started` | 1 · 2 | บริษัทยังไม่เริ่มใช้ FOLLOWONECRM → เริ่มที่เว็บ |
+  | 403 | `code_mismatch` | 1 · 2 | ข้อมูลบริษัทไม่ตรงกัน → ติดต่อผู้ดูแลระบบ |
+  | 409 | `link_required` | 1 · 2 | ไปขั้น 3 (`login-bukkhon (3 ผูกบัญชีเดิม)`) |
+  | 403 | `not_invited` | 1 · 2 · 3 | เป็นสมาชิกแล้วแต่ยังไม่ถูกเชิญ/เลือกให้ใช้ระบบนี้ → แจ้งแอดมิน |
+  | 403 | `seat_full` | 1 · 2 · 3 | ผู้ใช้เต็มแพ็กเกจ สร้างบัญชีใหม่ไม่ได้ → แจ้งแอดมิน |
+  | 403 | `account_closed` | 3 | บัญชีถูกแอดมินปิดแล้ว |
+  | 403 | `in_progress` | 1 · 2 · 3 | กำลังสร้างบัญชีอยู่ → ลองใหม่ |
+  | 401 | `link_token_expired` | 3 | หมดเวลา / ใช้แล้ว → เริ่ม login ใหม่ |
+  | 401 | `invalid_credentials` | 3 | ชื่อผู้ใช้หรือรหัสผ่านเดิมผิด |
+  | 429 | `too_many_attempts` | 3 | ผิดเกิน 5 ครั้ง พัก 15 นาที |
+  | 409 | `account_linked_elsewhere` | 3 | บัญชีเดิมนี้ผูกกับ BukkhonID คนอื่นแล้ว → ติดต่อแอดมิน |
+  | 409 | `bukkhon_linked_elsewhere` | 3 | BukkhonID นี้ผูกกับผู้ใช้อื่นในบริษัทแล้ว → ติดต่อแอดมิน |
+  | 403 | `subscription_expired` · `seat_suspended` · `seat_quota_exceeded` | ขั้นออก JWT | เหมือน `/login` |
+  | 401 | `bukkhon_membership_revoked` | **ทุกเส้นหลัง login + `refresh`** | ถูกถอดจากบริษัท / บริษัทปิดใช้ระบบ / ถูกถอดสิทธิ์ → ล้าง token พาไปหน้า login (อย่า refresh ซ้ำ) |
+  | 429 | — | ทุกเส้น | ยิงถี่เกิน (ขั้น 1 · 3 = 10 ครั้ง/นาที · ขั้น 2 = 20 ครั้ง/นาที) |
+
+  ## 5. ข้อควรรู้
+  - ผู้ใช้ใหม่ที่ถูกเชิญที่ BukkhonID **login ได้เลย** Sale สร้างบัญชีให้ (MEMBER = พนักงานขาย · OWNER / ADMIN = แอดมิน)
+  - JWT จากเส้นนี้ถูกตรวจสมาชิกซ้ำทุก 10 นาที (และทุกครั้งที่ `refresh`) → ถูกถอดได้ `401 bukkhon_membership_revoked` · token จาก `/login` เดิมไม่โดนตรวจนี้
+  - ชื่อ นามสกุล อีเมลของผู้ใช้ถูกอัปเดตจาก BukkhonID ทุกครั้งที่เข้า (อีเมลเดิมไม่ถูกทับ)

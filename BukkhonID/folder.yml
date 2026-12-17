@@ -1,0 +1,50 @@
+info:
+  name: BukkhonID — คำเชิญเข้าบริษัท / เมนูโปรแกรม
+  type: folder
+  seq: 19
+
+request:
+  auth: inherit
+
+docs: |-
+  # BukkhonID — คำเชิญเข้าบริษัท / เมนูโปรแกรม
+
+  > token: `{{token}}` · base URL: `{{sale_uat}}` = **subdomain ของบริษัท** (`company.api_url` ตัด `/api/v1`)
+  > คำเชิญใช้ได้เฉพาะ token จาก `Auth / login-bukkhon (1–3)` · เมนูโปรแกรมใช้ token จาก `login` เดิมก็ได้ถ้าบัญชีผูก BukkhonID แล้ว
+
+  เทียบกับเว็บ: แถบ "คำเชิญที่รอคุณ" และเมนู "สลับโปรแกรม" บนหัวจอ — ข้อมูลชุดเดียวกัน (service ตัวเดียวกัน)
+
+  ## Requests
+  | Request | Method | Path (`/api/v1/…`) | ต้องเข้าด้วย BukkhonID | จำผล | จำกัด |
+  |---|---|---|:---:|---|---|
+  | `invites-list` | `GET` | `bukkhon/invites` | ✅ (ไม่ใช่ = รายการว่าง) | 2 นาที (`?refresh=1` ข้าม) | 30 ครั้ง/นาที |
+  | `invites-accept` | `POST` | `bukkhon/invites/{member_id}/accept` | ✅ (ไม่ใช่ = 403) | — | 10 ครั้ง/นาที |
+  | `invites-decline` | `POST` | `bukkhon/invites/{member_id}/decline` | ✅ (ไม่ใช่ = 403) | — | 10 ครั้ง/นาที |
+  | `programs` | `GET` | `bukkhon/programs` | ผูก BukkhonID แล้วก็พอ | 5 นาที | 30 ครั้ง/นาที |
+
+  ## "เข้าด้วย BukkhonID" คืออะไร
+  JWT ที่ออกจาก `login/bukkhon*` มี claim `bk_sub` (รหัสผู้ใช้ที่ BukkhonID) — ระบบดูว่า
+  1. token มี `bk_sub` **และ**
+  2. บริษัทของ subdomain นี้เชื่อม BukkhonID แล้ว
+
+  ไม่ครบทั้งสองข้อ → `invites-list` ได้ `available: false` · `accept` / `decline` ได้ `403 bukkhon_login_required`
+  เหตุผล: BukkhonID ให้รับ/ปฏิเสธคำเชิญแทนผู้ใช้ได้เฉพาะคนที่ login ผ่าน BukkhonID แล้ว **และกดเองในแอป** — **ห้ามรับให้อัตโนมัติ**
+
+  ## ลำดับทดสอบ
+  1. `Auth / login-bukkhon (1–3)` → ได้ `{{token}}` · ตั้ง `sale_uat` ตาม `company.api_url`
+  2. `invites-list` → script เก็บ `member_id` ตัวแรกลง `{{bukkhon_member_id}}`
+  3. `invites-accept` (ได้ `{{bukkhon_token}}`) → `Auth / login-bukkhon (2 เลือกบริษัท)` ใส่ `company` = บริษัทที่รับ → สลับเข้าบริษัทนั้น
+     หรือ `invites-decline`
+  4. `programs` → เมนูโปรแกรมของบริษัทนี้
+
+  > ⚠️ รับ/ปฏิเสธคำเชิญเป็นการกระทำจริงที่ BukkhonID ย้อนไม่ได้ — ทดสอบกับบัญชีทดสอบเท่านั้น
+
+  ## Error ที่ทุกเส้นในโฟลเดอร์นี้อาจเจอ (ก่อนถึง controller)
+  | HTTP | `code` | เกิดเมื่อ · แอปควรทำ |
+  |---|---|---|
+  | 401 | `token_absent` | ไม่ได้แนบ token → ไปหน้า login |
+  | 401 | `token_expired` | token หมดอายุ → `Auth / refresh` แล้วยิงซ้ำ |
+  | 401 | `token_blacklisted` · `token_invalid` · `user_not_found` | token ใช้ไม่ได้แล้ว → ไปหน้า login |
+  | 401 | `bukkhon_membership_revoked` | (token จาก BukkhonID) ถูกถอดจากบริษัท / บริษัทปิดใช้ระบบ / ถูกถอดสิทธิ์ → ล้าง token ไปหน้า login **อย่า refresh** |
+  | 403 | `subscription_expired` · `seat_suspended` · `seat_quota_exceeded` | เหมือนเส้นอื่นทุกเส้น |
+  | 429 | — | ยิงถี่เกินที่จำกัด |

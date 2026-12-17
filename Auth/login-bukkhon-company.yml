@@ -1,0 +1,102 @@
+info:
+  name: login-bukkhon (2 เลือกบริษัท)
+  type: http
+  seq: 10
+
+http:
+  method: POST
+  url: https://uat-followonecrm.com/api/v1/login/bukkhon/company
+  body:
+    type: json
+    data: |-
+      {
+        "bukkhon_token": "{{bukkhon_token}}",
+        "company": "primavel"
+      }
+  auth:
+    type: none
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        // 200 → เก็บ token เหมือน login · 409 link_required → เก็บ link_token ไว้ให้ขั้น 3
+        const b = res.body || {};
+        if (res.status === 200 && b.token && b.token.access_token) {
+          bru.setEnvVar("token", b.token.access_token);
+          bru.setEnvVar("token_expires_at", String(Date.now() + (b.token.expires_in || 3600) * 1000));
+          // JWT ใช้ได้กับ subdomain ของบริษัทเท่านั้น — ตั้ง sale_uat ให้ตรงกับ company.api_url ก่อนยิงเส้นอื่น
+          if (b.company && b.company.api_url) console.log("ตั้ง sale_uat = " + b.company.api_url.replace(/\/api\/v1\/?$/, ""));
+        }
+        if (res.status === 409 && b.code === "link_required" && b.link_token) {
+          bru.setEnvVar("bukkhon_link_token", b.link_token);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  # POST /api/v1/login/bukkhon/company — เข้าสู่ระบบผ่าน BukkhonID (ขั้น 2: เลือกบริษัท)
+
+  > public · ยิงที่โดเมนกลางได้ · `{{bukkhon_token}}` ได้อัตโนมัติจาก `login-bukkhon (1 ส่ง code)`
+
+  ```bash
+  curl -s -X POST "https://followonecrm.com/api/v1/login/bukkhon/company" \
+    -H "Accept: application/json" -H "Content-Type: application/json" \
+    -d '{"bukkhon_token":"eyJpdiI6…","company":"acme"}'
+  ```
+
+  | ฟิลด์ | บังคับ | หมายเหตุ |
+  |---|:---:|---|
+  | `bukkhon_token` | ✅ | จากขั้น 1 · ใช้ได้ **10 นาที** และ**ใช้ซ้ำได้** — เลือกบริษัทแรกไม่ผ่านก็เลือกบริษัทอื่นต่อได้โดยไม่ต้อง login ใหม่ |
+  | `company` | ✅ | `code` ของบริษัทจาก `companies[]` |
+
+  Sale ตรวจสมาชิกกับ BukkhonID **ใหม่ทุกครั้ง** (ไม่เชื่อรายการจากขั้น 1)
+  คำเชิญที่รับในแอป (`bukkhon/invites/{id}/accept`) ก็ได้ `bukkhon_token` มาใช้กับเส้นนี้เหมือนกัน
+
+  ## Response — `200`
+
+  ฟิลด์เดิมของ `POST /login` ครบ + `success` · `status` · `company`
+
+  ```json
+  {
+    "success": true,
+    "status": "logged_in",
+    "message": "เข้าสู่ระบบสำเร็จ",
+    "user_detail": { "id": 7, "sale_code": "SALE-202607-0003", "username": "somchai", "firstname": "สมชาย", "lastname": "ใจดี",
+                     "level": 2, "profile_img": null, "has_logged_in": true, "is_first_login": false },
+    "consent_required": false,
+    "policy": null,
+    "first_login": { "is_first_login": false, "should_change_password": false, "should_complete_profile": false, "must_run_system_setup": false, "message": null },
+    "seat_quota": { "…": "เหมือน /login" },
+    "package_renewal": { "…": "เหมือน /login" },
+    "company": { "code": "acme", "name": "ACME", "api_url": "https://acme.followonecrm.com/api/v1", "role": "OWNER" },
+    "token": { "access_token": "eyJ0eXAi…", "token_type": "bearer", "expires_in": 3600 }
+  }
+  ```
+
+  > ⚠️ **JWT ใช้กับ `company.api_url` เท่านั้น** (subdomain ของบริษัท) — `refresh` / `logout` / เส้นอื่นทั้งหมดยิงที่ `api_url` · ใน Bruno ให้ตั้ง `sale_uat` เป็น `api_url` ตัด `/api/v1` ออก (script พิมพ์ค่าไว้ใน console)
+
+  ## `409 link_required` — ไปขั้น 3
+
+  เจอเฉพาะเมื่ออาจมีบัญชีเดิมอยู่แล้วในบริษัท (พนักงานใหม่ที่ถูกเชิญได้บัญชีอัตโนมัติ ไม่เจอขั้นนี้) · **ไม่จับคู่ด้วยอีเมล/เบอร์อัตโนมัติ**
+
+  ```json
+  {
+    "success": false,
+    "code": "link_required",
+    "message": "ยืนยันบัญชีเดิมของคุณในบริษัทนี้หนึ่งครั้ง ด้วยชื่อผู้ใช้และรหัสผ่านที่เคยใช้",
+    "link_token": "eyJpdiI6…",
+    "expires_in": 600,
+    "can_create": true,
+    "company": { "code": "acme", "name": "ACME", "api_url": "https://acme.followonecrm.com/api/v1" }
+  }
+  ```
+
+  script เก็บ `link_token` ลง `{{bukkhon_link_token}}` ให้อัตโนมัติ → รัน `login-bukkhon (3 ผูกบัญชีเดิม)`
+
+  ## Error
+  `bukkhon_token_expired` (401) · `not_member` · `not_enabled` · `no_access` · `not_linked` · `not_started` · `code_mismatch` · `not_invited` · `seat_full` · `in_progress` (403) · `bukkhon_unavailable` (503) · `subscription_expired` / `seat_suspended` / `seat_quota_exceeded` (403) — ความหมายดูตารางในแท็บ Docs ของ `login-bukkhon (1 ส่ง code)`

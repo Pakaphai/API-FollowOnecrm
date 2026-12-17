@@ -1,0 +1,103 @@
+info:
+  name: programs (เมนูโปรแกรม BukkhonID)
+  type: http
+  seq: 4
+
+http:
+  method: GET
+  url: "{{sale_uat}}/api/v1/bukkhon/programs"
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  # GET /api/v1/bukkhon/programs — เมนูโปรแกรมในเครือ BukkhonID
+
+  > token: `{{token}}` · ยิงที่ subdomain ของบริษัท · 30 ครั้ง/นาที · ผลจำไว้ **5 นาทีต่อบริษัท × ผู้ใช้** (จำเฉพาะผลที่สำเร็จ)
+
+  รายการโปรแกรมของบริษัทนี้ใน BukkhonID ไว้ทำเมนู "สลับโปรแกรม" ในแอป (เหมือนไอคอนแอปบนหัวจอของเว็บ)
+
+  ```
+  GET /api/v1/bukkhon/programs
+  Authorization: Bearer <JWT>
+  Accept: application/json
+  ```
+
+  ## Request
+  ไม่มีตัวแปร (ไม่มี query / body) · บริษัทมาจาก subdomain · ผู้ใช้มาจาก token
+
+  **ใช้ได้กับ token แบบไหน**
+  | token | ผล |
+  |---|---|
+  | จาก `login/bukkhon*` | ✅ ใช้ `bk_sub` ใน token |
+  | จาก `POST /login` เดิม + บัญชีผูก BukkhonID แล้ว (`bukkhon_id`) | ✅ ใช้ `bukkhon_id` ของบัญชี |
+  | จาก `POST /login` เดิม + ยังไม่ผูก | `available: false` |
+
+  ## Response 1 — มีรายการ `200`
+
+  ```json
+  {
+    "success": true,
+    "available": true,
+    "items": [
+      { "code": "FOLLOWONECRM", "name": "Follow One CRM", "icon_url": null,
+        "url": "https://followonecrm.com/launch?company=acme", "current": true, "enabled": true },
+      { "code": "BUKKHONLITE", "name": "BUKKHONLITE", "icon_url": null,
+        "url": null, "current": false, "enabled": true },
+      { "code": "NAICHANG", "name": "นายช่าง", "icon_url": "https://cdn.bukkhonid.com/i.png",
+        "url": "https://naichang.example.com/launch?company=acme", "current": false, "enabled": false }
+    ]
+  }
+  ```
+
+  | ฟิลด์ | ชนิด | ความหมาย |
+  |---|---|---|
+  | `success` | bool | `true` |
+  | `available` | bool | `true` = บัญชีนี้มีตัวตน BukkhonID แสดงเมนูได้ |
+  | `items` | array | เรียง: โปรแกรมที่บริษัทเปิดใช้ (`enabled: true`) ก่อน โดยแอปนี้อยู่บนสุด แล้วเรียงตามชื่อ → ตามด้วยโปรแกรมอื่นที่ยังไม่เปิด (`enabled: false`) เรียงตามชื่อ |
+  | `items[].code` | string | รหัสโปรแกรมที่ BukkhonID เช่น `FOLLOWONECRM` |
+  | `items[].name` | string | ชื่อโปรแกรม (ไทยก่อน → อังกฤษ) · BukkhonID ไม่มีชื่อให้ = **รหัสโปรแกรม** (เช่น `BUKKHONLITE` ด้านบน) |
+  | `items[].icon_url` | string \| null | URL ไอคอน (http/https เท่านั้น) · `null` = ไม่มี ใช้ไอคอน default |
+  | `items[].url` | string \| null | หน้าเว็บของโปรแกรมนั้น + `?company={รหัสบริษัทนี้}` → **เปิดด้วยเบราว์เซอร์ภายนอก** (ห้าม WebView) · `null` = BukkhonID ยังไม่ได้ตั้งลิงก์ ให้แสดง "ยังเปิดจากที่นี่ไม่ได้" |
+  | `items[].current` | bool | `true` = แอปนี้เอง (Followone CRM) — ไม่ต้องให้กด |
+  | `items[].enabled` | bool | `true` = บริษัทนี้เปิดใช้โปรแกรมนั้นแล้ว · `false` = โปรแกรมอื่นในเครือที่บริษัทยังไม่เปิด (แสดงเป็น "แนะนำ" ได้) |
+
+  หมายเหตุ
+  - `enabled: false` ทุกตัวมี `url` เสมอ (ระบบตัดตัวที่ไม่มีลิงก์ออก) · `url: null` เกิดได้เฉพาะ `enabled: true`
+  - ลิงก์ที่ไม่ใช่ http/https ถูกตัดเป็น `null` ให้แล้ว
+  - BukkhonID ให้ข้อมูลชื่อ/ลิงก์ไม่ได้ชั่วคราว → ยังได้รายการโปรแกรมที่เปิดใช้ แต่ `name` เป็นรหัส · `url` / `icon_url` เป็น `null`
+
+  ## Response 2 — บัญชียังไม่เชื่อม BukkhonID `200`
+
+  ```json
+  {
+    "success": true,
+    "available": false,
+    "message": "บัญชีนี้ยังไม่ได้เชื่อมกับ BukkhonID",
+    "items": []
+  }
+  ```
+
+  `available: false` → **ซ่อนเมนูสลับโปรแกรม** ไม่ต้องแสดง error
+
+  ## Response 3 — ว่าง `200`
+  ```json
+  { "success": true, "available": true, "items": [] }
+  ```
+  เกิดเมื่อเซิร์ฟเวอร์ยังไม่ได้ตั้งค่า BukkhonID หรือบริษัทไม่มีโปรแกรมใดเลย → ซ่อนเมนู
+
+  ## Error
+
+  รูป: `{ "success": false, "code": "…", "message": "…" }`
+
+  | HTTP | `code` | `message` | เกิดเมื่อ · แอปควรทำ |
+  |---|---|---|---|
+  | 503 | `bukkhon_unavailable` | `โหลดรายการโปรแกรมไม่ได้ กรุณาลองใหม่` | BukkhonID ล่ม/ช้า และไม่มีรายการเลย → ให้กดเปิดเมนูใหม่ (ไม่ได้จำผลที่ล้ม ลองใหม่ได้ทันที) |
+  | 503 | `bukkhon_unavailable` | `ไม่พบบริษัทนี้ที่ BukkhonID หรือบริษัทถูกปิดแล้ว` | บริษัทถูกปิดที่ BukkhonID → ซ่อนเมนู |
+  | 401 / 403 / 429 | ดูหน้า docs ของโฟลเดอร์ | | |

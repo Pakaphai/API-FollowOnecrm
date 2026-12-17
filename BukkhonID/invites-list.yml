@@ -1,0 +1,125 @@
+info:
+  name: invites-list (คำเชิญที่รอผู้ใช้)
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{sale_uat}}/api/v1/bukkhon/invites?refresh=1"
+  params:
+    - name: refresh
+      value: "1"
+      type: query
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        // เก็บ member_id ของคำเชิญแรกไว้ให้ invites-accept / invites-decline
+        const b = res.body || {};
+        if (res.status === 200 && Array.isArray(b.items) && b.items.length > 0) {
+          bru.setEnvVar("bukkhon_member_id", b.items[0].member_id);
+          bru.setEnvVar("bukkhon_invite_company", b.items[0].company_code);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  # GET /api/v1/bukkhon/invites — คำเชิญเข้าบริษัทที่รอผู้ใช้
+
+  > token: `{{token}}` จาก `Auth / login-bukkhon (1–3)` · ยิงที่ subdomain ของบริษัท (`company.api_url`) · 30 ครั้ง/นาที
+
+  คำเชิญเข้าบริษัทที่ BukkhonID ส่งถึงผู้ใช้คนนี้ที่ยังไม่ได้ตอบ — **ทุกบริษัท** ไม่ใช่เฉพาะบริษัทที่กำลังใช้อยู่
+  ใช้แสดงแถบ/การ์ด "คำเชิญที่รอคุณ" ในแอป (เหมือนแถบใต้หัวจอของเว็บ)
+
+  ```
+  GET /api/v1/bukkhon/invites
+  GET /api/v1/bukkhon/invites?refresh=1
+  Authorization: Bearer <JWT>
+  Accept: application/json
+  ```
+
+  ## Request
+
+  | ตัวแปร | ที่อยู่ | บังคับ | ชนิด | ความหมาย |
+  |---|---|:---:|---|---|
+  | `refresh` | query | | `1` / `true` | ไม่ใช้ผลที่จำไว้ (ระบบจำรายการไว้ **2 นาทีต่อผู้ใช้**) — ใช้ตอนผู้ใช้ดึงลงรีเฟรช · ไม่ส่ง = ใช้ผลที่จำไว้ถ้ามี |
+
+  ไม่มี body · รับ/ปฏิเสธคำเชิญแล้วระบบล้างผลที่จำไว้ให้เอง ไม่ต้องส่ง `refresh` หลังกด
+
+  ## Response 1 — มีคำเชิญ `200`
+
+  ```json
+  {
+    "success": true,
+    "available": true,
+    "items": [
+      {
+        "member_id": "01937b2c-5a1e-7c3d-9f00-2b6a1c4d8e11",
+        "company_code": "beta",
+        "company_name": "บริษัท เบต้า จำกัด",
+        "role": "MEMBER",
+        "inviter_name": "สมชาย ใจดี",
+        "expires_at": "2026-12-30T06:00:00+00:00",
+        "uses_here": true,
+        "is_current": false
+      }
+    ]
+  }
+  ```
+
+  | ฟิลด์ | ชนิด | ความหมาย |
+  |---|---|---|
+  | `success` | bool | `true` เสมอเมื่อ 200 |
+  | `available` | bool | `true` = token นี้เข้าด้วย BukkhonID ดูคำเชิญได้ |
+  | `items` | array | คำเชิญที่รอ · ไม่มี = `[]` · เรียงตามที่ BukkhonID ส่งมา |
+  | `items[].member_id` | string (UUID) | รหัสคำเชิญ — ใช้ใน path ของ `accept` / `decline` |
+  | `items[].company_code` | string | รหัสบริษัท (ตัวเล็ก) — ใช้เป็น `company` ตอนเรียก `login/bukkhon/company` หลังรับ |
+  | `items[].company_name` | string | ชื่อบริษัท (ไทยก่อน → อังกฤษ → ถ้าไม่มีทั้งคู่ใช้รหัสบริษัท) |
+  | `items[].role` | string | สิทธิ์ที่จะได้ที่ BukkhonID: `MEMBER` · `ADMIN` · `OWNER` (ไม่มีค่า = `MEMBER`) · ในระบบเรา MEMBER = พนักงานขาย · ADMIN/OWNER = แอดมิน |
+  | `items[].inviter_name` | string \| null | ชื่อคนเชิญ · `null` = BukkhonID ไม่ได้บอก (ไม่ต้องแสดง) |
+  | `items[].expires_at` | string (ISO 8601) \| null | วันหมดอายุของคำเชิญ · `null` = ไม่ระบุ · หมดแล้วยังอยู่ในรายการได้ — รับไม่ได้ (`410`) แต่ปฏิเสธได้ |
+  | `items[].uses_here` | bool | บริษัทนั้นใช้ Followone CRM (เชื่อม BukkhonID) แล้ว · `false` = รับได้ แต่เข้าแอปนี้ของบริษัทนั้นไม่ได้ → **บอกผู้ใช้ก่อนกด** |
+  | `items[].is_current` | bool | คำเชิญของบริษัทที่กำลังใช้อยู่ (subdomain นี้) |
+
+  ## Response 2 — token ไม่ได้เข้าด้วย BukkhonID `200`
+
+  token จาก `POST /login` (username/รหัสผ่าน) หรือบริษัทนี้ยังไม่เชื่อม BukkhonID
+
+  ```json
+  {
+    "success": true,
+    "available": false,
+    "message": "ดูคำเชิญได้เมื่อเข้าสู่ระบบด้วย BukkhonID",
+    "items": []
+  }
+  ```
+
+  | ฟิลด์ | ความหมาย |
+  |---|---|
+  | `available` | `false` → **ซ่อนส่วนคำเชิญทั้งหมด** ไม่ต้องแสดง error |
+  | `message` | เหตุผล (มีเฉพาะตอน `available: false`) |
+
+  ## Response 3 — ไม่มีคำเชิญ `200`
+  ```json
+  { "success": true, "available": true, "items": [] }
+  ```
+
+  ## Error
+
+  | HTTP | `code` | `message` | แอปควรทำ |
+  |---|---|---|---|
+  | 503 | `bukkhon_unavailable` | `ตอนนี้ดึงคำเชิญจาก BukkhonID ไม่ได้ กรุณาลองใหม่อีกครั้ง` | **ซ่อนเงียบ ๆ** ไม่ต้องเด้ง error · ลองใหม่ครั้งหน้า |
+  | 401 / 403 / 429 | ดูหน้า docs ของโฟลเดอร์ | | |
+
+  รูป error: `{ "success": false, "code": "…", "message": "…" }`
+
+  ## Script
+  มีคำเชิญ → เก็บ `items[0].member_id` ลง `{{bukkhon_member_id}}` และ `items[0].company_code` ลง `{{bukkhon_invite_company}}` ให้ `invites-accept` / `invites-decline` / `Auth / login-bukkhon (2 เลือกบริษัท)` ใช้ต่อ
