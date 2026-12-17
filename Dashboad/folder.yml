@@ -1,7 +1,28 @@
 info:
-  name: Dashboad
+  name: Dashboard — แดชบอร์ด / ยอดขาย / อันดับ
   type: folder
-  seq: 5
+  seq: 4
 
 request:
   auth: inherit
+
+docs: |-
+  # Dashboard — แดชบอร์ด / ยอดขาย / อันดับ
+
+  > token: `{{token}}` · token ได้อัตโนมัติหลังรัน `login` (ดูหน้า docs ของ collection)
+
+  การ์ดแดชบอร์ดของเซลส์และแอดมิน, สรุปยอดขาย, อันดับการติดต่อ, ปฏิทิน และยอดขายแยกรายเซลส์
+
+  ## Requests
+  | Request | Method | Path (`/api/v1/…`) | Auth |
+  |---|---|---|---|
+  | `sale-summary-user` | `GET` | `sale-summary-user` | token |
+  | `Calendar` | `GET` | `calendar` | token |
+  | `Dashbord-user` | `GET` | `user/dashboard` | token |
+  | `contact-rank` | `GET` | `contact-rank` | token |
+  | `dashboard_admin` | `GET` | `user/dashboard/admin` | token |
+  | `sellers-sales-breakdown` | `GET` | `user/dashboard/admin/sellers/2/sales-breakdown` | token |
+  | `user-sellers-sales-breakdown` | `GET` | `user/sellers/2/sales-breakdown` | token |
+
+  ## หมายเหตุ
+  - พารามิเตอร์ `level` ต้องตรงกับ level ของผู้ใช้ใน token (0 เจ้าของ · 1 แอดมิน · 2 เซลส์ · 3 บัญชี · 4 คลัง)

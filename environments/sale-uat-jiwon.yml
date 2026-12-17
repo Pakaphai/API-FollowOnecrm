@@ -4,3 +4,7 @@ variables:
     value: https://integracore.uat-followonecrm.com
   - secret: true
     name: token
+  - secret: true
+    name: token_expires_at
+  - secret: true
+    name: pos_api_key

@@ -15,6 +15,17 @@ http:
       }
   auth: inherit
 
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        // เก็บ token ลง environment อัตโนมัติ — ทุก request ใช้ {{token}} ไม่ต้อง copy เอง
+        // login ห่อ token ไว้ใน body.token.access_token (ต่างจาก /refresh ที่คืนแบบ flat)
+        if (res.status === 200 && res.body && res.body.token && res.body.token.access_token) {
+          bru.setEnvVar("token", res.body.token.access_token);
+          bru.setEnvVar("token_expires_at", String(Date.now() + (res.body.token.expires_in || 3600) * 1000));
+        }
+
 settings:
   encodeUrl: true
   timeout: 0

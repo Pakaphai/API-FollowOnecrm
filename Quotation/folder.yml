@@ -1,7 +1,32 @@
 info:
-  name: Quotation
+  name: Quotation — ใบเสนอราคา
   type: folder
-  seq: 11
+  seq: 12
 
 request:
   auth: inherit
+
+docs: |-
+  # Quotation — ใบเสนอราคา
+
+  > token: `{{token}}` · token ได้อัตโนมัติหลังรัน `login` (ดูหน้า docs ของ collection)
+
+  preload ฟอร์ม, คำนวณยอด, สร้าง/แก้ไข (มีแบบแนบรูปและสกุล USD), รายการ และเปลี่ยนสถานะยืนยัน/ยกเลิก
+
+  ## Requests
+  | Request | Method | Path (`/api/v1/…`) | Auth |
+  |---|---|---|---|
+  | `create_quotation` | `POST` | `quotation/create` | token |
+  | `update_quotation` | `POST` | `quotation/update/11` | token |
+  | `edit_quotation` | `GET` | `quotation/edit/8` | token |
+  | `list_quotation` | `GET` | `quotation/list` | token |
+  | `preload_quotation` | `GET` | `quotation/preload` | token |
+  | `confirmed_quotation` | `POST` | `quotation/2688/status/confirmed` | token |
+  | `cancelled_quotation` | `POST` | `quotation/4/status/cancelled` | token |
+  | `create_quotation_image` | `POST` | `quotation/with-images/create` | token |
+  | `update_quotation_image` | `POST` | `quotation/with-images/update/5` | token |
+  | `usd_create_quotation` | `POST` | `quotation/usd/create` | token |
+  | `calculate_quotation` | `POST` | `quotation/calculate` | token |
+
+  ## หมายเหตุ
+  - เรียก `preload_quotation` ก่อนเปิดฟอร์มเสมอ · ใช้ `calculate_quotation` คำนวณยอดก่อนบันทึก

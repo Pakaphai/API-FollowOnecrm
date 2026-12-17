@@ -1,7 +1,7 @@
 opencollection: 1.0.0
 
 info:
-  name: sale-uat
+  name: FollowOne CRM API (sale)
 config:
   proxy:
     inherit: true
@@ -16,7 +16,93 @@ config:
 
 docs:
   content: |
-    # API Reference — `/api/v1` ทั้งหมด
+    # FollowOne CRM — API สำหรับแอปมือถือ (`/api/v1`)
+
+    ## วิธีใช้ collection นี้
+
+    ### 1. เลือก environment (มุมขวาบนของ Bruno)
+
+    | Environment | `sale_uat` (base URL ที่ทุก request ใช้) | หมายเหตุ |
+    |---|---|---|
+    | `sale` | `https://primavel.uat-followonecrm.com` | UAT |
+    | `sale-uat-jiwon` | `https://integracore.uat-followonecrm.com` | UAT อีกบริษัท |
+    | `sale - standalone` | `https://st-followonecrm.com` | โหมด standalone (บริษัทเดียว) |
+    | `sale - Copy` | `http://sakuraya.localhost:8000` | เครื่อง dev (`php artisan serve`) |
+
+    > base URL ต้องเป็น **subdomain ของบริษัท** เสมอ (ระบบเลือก schema ของบริษัทจาก subdomain) · ไม่รู้ subdomain → รัน `Auth / GetDomainByCompayCode` ได้ `url` ของบริษัทมาตั้งเป็น `sale_uat`
+
+    ### 2. รัน `login` (อยู่ที่รากของ collection) → token ถูกเก็บให้อัตโนมัติ
+
+    | ตัวแปร | ความหมาย | ตั้งโดย |
+    |---|---|---|
+    | `sale_uat` | base URL ของบริษัท (ไม่มี `/` ท้าย — request เขียนเป็น `{{sale_uat}}/api/v1/...`) | ตั้งเองใน environment |
+    | `token` | JWT ของผู้ใช้ อายุ 60 นาที — **ทุก request ที่ต้องล็อกอินใช้ `Bearer {{token}}`** | after-response script ของ `login`, `Auth / login-googleAuth`, `Auth / login-bukkhon (1–3)`, `Auth / refresh` · `Auth / logout` ล้างให้ |
+    | `token_expires_at` | เวลาหมดอายุของ token (ms epoch) ไว้ดูว่าต้อง refresh หรือยัง | script เดียวกับ `token` |
+    | `bukkhon_token` · `bukkhon_link_token` | ตั๋วชั่วคราว 10 นาทีของ login ผ่าน BukkhonID (เลือกบริษัท / ผูกบัญชีเดิม) | script ของ `Auth / login-bukkhon (1–2)` · `BukkhonID / invites-accept` |
+    | `bukkhon_member_id` · `bukkhon_invite_company` | คำเชิญตัวแรก (รหัสคำเชิญ / รหัสบริษัท) ให้ `invites-accept` / `invites-decline` ใช้ | script ของ `BukkhonID / invites-list` |
+    | `pos_api_key` | คีย์ `X-POS-Api-Key` ของโฟลเดอร์ `Integration-POS` (server-to-server) | ใส่เองใน environment (secret — ห้ามเขียนลงไฟล์ request) |
+
+    ไม่ต้อง copy token เอง · ถ้าเรียกเส้นไหนแล้วได้ 401 `code = token_expired` → รัน `Auth / refresh` (ต่ออายุได้ภายใน 14 วัน) · ได้ `refresh_expired` / `token_invalid` → รัน `login` ใหม่
+
+    > ⚠️ ค่า `token` / `pos_api_key` เป็น secret Bruno เก็บไว้ในเครื่อง ไม่ถูก commit · **ห้ามวาง token จริงลงช่อง Auth ของ request** ให้ใช้ `{{token}}` เสมอ
+
+    ### 3. โฟลเดอร์ทั้งหมด
+
+    | ลำดับ | Folder | ใช้ทำอะไร | Token |
+    |:---:|---|---|---|
+    | — | `login` (ไฟล์ที่ราก) | เข้าสู่ระบบด้วย username + รหัสผ่าน → ตั้ง `{{token}}` | public |
+    | 1 | `Auth` | หา URL บริษัท, login Google, **login ผ่าน BukkhonID**, refresh, logout, เชื่อม Google, ลืมรหัสผ่าน (OTP) | public / `{{token}}` |
+    | 2 | `user` | โปรไฟล์ แก้ไขผู้ใช้ เปลี่ยนรหัสผ่าน ลบผู้ใช้ | `{{token}}` |
+    | 3 | `data` | ข้อมูลตั้งต้น (master-data, contact-type) + ตั้งค่าเอกสารขาย | `{{token}}` |
+    | 4 | `Dashboad` | แดชบอร์ดเซลส์/แอดมิน สรุปยอดขาย อันดับ ปฏิทิน | `{{token}}` |
+    | 5 | `Notification` | แจ้งเตือน badge อ่าน/ลบ + FCM token | `{{token}}` |
+    | 6 | `Policy` | นโยบายความเป็นส่วนตัว + consent | public / `{{token}}` |
+    | 7 | `customer` | ลูกค้า สร้าง/แก้/ลบ/ค้นหา + **ค้นชื่อ/ที่อยู่จากเลขภาษี (`tax-lookup`)** | `{{token}}` |
+    | 8 | `contact` | ผู้ติดต่อของลูกค้า | `{{token}}` |
+    | 9 | `Relationship-datail` | นัดหมาย/การติดต่อ + นัดเลยกำหนด/ขอบันทึกย้อนหลัง | `{{token}}` |
+    | 10 | `Product` | รายการสินค้า + สินค้าใกล้หมด | `{{token}}` |
+    | 11 | `Promotion` | โปรโมชันที่ใช้ได้ + ตรวจส่วนลด | `{{token}}` |
+    | 12 | `Quotation` | ใบเสนอราคา (THB/USD, แนบรูป) | `{{token}}` |
+    | 13 | `Order` | ใบสั่งขาย ชำระเงิน สลิป ติดตามเก็บเงิน | `{{token}}` |
+    | 14 | `DebtReductions` | ใบลดหนี้ | `{{token}}` |
+    | 15 | `Commission` | ค่าคอมของฉัน + รายงานค่าคอมเซลส์ | `{{token}}` |
+    | 16 | `Subscription` | สถานะแพ็กเกจ + ซื้อแพ็กเกจ/ที่นั่งผ่าน Google Play / Apple IAP | `{{token}}` |
+    | 17 | `Seats` | โควตาที่นั่ง | `{{token}}` |
+    | 19 | `BukkhonID` | คำเชิญเข้าบริษัท (ดู/รับ/ปฏิเสธ) + เมนูสลับโปรแกรมในเครือ BukkhonID | `{{token}}` (คำเชิญ: token จาก `login-bukkhon` เท่านั้น) |
+    | 18 | `Integration-POS` | **ไม่ใช่ของแอป** — POS แจ้งเคลื่อนไหวสต๊อก (server-to-server) | `X-POS-Api-Key: {{pos_api_key}}` |
+
+    แต่ละโฟลเดอร์มีหน้า docs ของตัวเอง (กดที่ชื่อโฟลเดอร์ → แท็บ Docs) บอกรายการ request, path และข้อควรระวัง · รายละเอียดเต็มของแต่ละเส้นอยู่ในแท็บ Docs ของ request นั้น
+
+    ### 4. ลำดับทดสอบที่แนะนำ
+    1. `login` → ได้ `{{token}}`
+    2. `data / get-CustomerMaster` → โหลดข้อมูลตั้งต้น
+    3. เรียกเส้นของหน้าจอที่จะทดสอบ — ใช้ id จาก response ของเส้น list ไปใส่ใน URL ของเส้น detail/edit
+    4. token หมด → `Auth / refresh` · เลิกใช้ → `Auth / logout`
+
+    > ⚠️ `sale` / UAT มีคนอื่นใช้อยู่ด้วย — เส้น POST / DELETE (สร้าง/ลบลูกค้า เอกสาร ตั้งค่าบริษัท) จะเปลี่ยนข้อมูลจริงของบริษัทนั้น
+
+    ## อัปเดต 17/12/2569 — 🆕 เข้าสู่ระบบผ่าน BukkhonID (แอปมือถือ)
+
+    | เรื่อง | รายละเอียด |
+    |---|---|
+    | 🆕 `POST login/bukkhon` | ส่ง `code` + `code_verifier` + `redirect_uri` (+ `nonce`, `company`) จาก OAuth ของ BukkhonID → รายชื่อบริษัท + `bukkhon_token` (10 นาที) หรือ JWT ถ้าระบุบริษัท |
+    | 🆕 `POST login/bukkhon/company` | `bukkhon_token` + `company` → JWT รูปเดียวกับ `/login` + `company.api_url` · หรือ `409 link_required` |
+    | 🆕 `POST login/bukkhon/link` | `link_token` + username/password เดิม หรือ `create_new: true` → JWT |
+    | 🆕 `GET bukkhon/invites` | คำเชิญเข้าบริษัทที่รอผู้ใช้ ทุกบริษัท · token ที่ไม่ได้มาจาก BukkhonID ได้ `available: false` · `?refresh=1` ข้ามผลที่จำไว้ 2 นาที |
+    | 🆕 `POST bukkhon/invites/{member_id}/accept` · `…/decline` | รับ / ปฏิเสธคำเชิญ (ผู้ใช้ต้องกดเอง) · รับแล้วเข้าได้ = ได้ `bukkhon_token` ไปเรียก `login/bukkhon/company` |
+    | 🆕 `GET bukkhon/programs` | เมนูโปรแกรมในเครือ BukkhonID (`enabled` / `current` / `url` เปิดด้วยเบราว์เซอร์ภายนอก) |
+    | 🆕 error `401 bukkhon_membership_revoked` | ทุกเส้นที่ใช้ JWT จาก BukkhonID (รวม `refresh`) เมื่อถูกถอดจากบริษัท → ล้าง token พาไปหน้า login |
+    | หมายเหตุ | เส้น `/login`, `login/google` เดิมไม่เปลี่ยน · ยังรอ BukkhonID ลงทะเบียน `redirect_uri` ของแอป · ดูแท็บ Docs ของ `Auth / login-bukkhon (1 ส่ง code)` |
+
+    ## อัปเดต 27/11/2569 — 🆕 ค้นชื่อ/ที่อยู่ลูกค้าจากเลขภาษี · token อัตโนมัติ
+
+    | เรื่อง | รายละเอียด |
+    |---|---|
+    | 🆕 `GET customer/tax-lookup?tax_id=&branch=` | ค้นชื่อ ที่อยู่ และรหัสจังหวัด/อำเภอ/ตำบลจากทะเบียน VAT กรมสรรพากร ไว้เติมฟอร์มสร้าง/แก้ไขลูกค้า · แยกพบ/ไม่พบด้วย `found` (200 ทั้งคู่) · error 422 / 429 (20 ครั้ง/นาที) / 503 (สรรพากรล่ม) · ดู `customer / tax-lookup` |
+    | collection | `login` / `login-googleAuth` / `refresh` ตั้ง `{{token}}` ให้อัตโนมัติ · เพิ่ม `Auth / refresh`, `Auth / logout` · ลบ token และ POS key ที่ฝังไว้ในไฟล์ · ทุกโฟลเดอร์มีหน้า docs |
+
+    ---
+    ## API Reference — `/api/v1` ทั้งหมด
 
     สารบัญเส้น API ของแอปมือถือจาก [`routes/api/api_v1.php`](../routes/api/api_v1.php) — อ้างอิง route ที่ใช้งานปัจจุบัน
 
@@ -38,6 +124,7 @@ docs:
     | [api-my-commission.md](api-my-commission.md) | **ค่าคอมของฉัน — การ์ดสรุป + ใบค่าคอม + รออกค่าคอม** |
     | [api-user-profile.md](api-user-profile.md) | โปรไฟล์, แก้ไขผู้ใช้, รหัสผ่าน, FCM token |
     | [api-customer.md](api-customer.md) | ลูกค้า — สร้าง/แก้ไข/ลบ/รายชื่อ |
+    | [api-customer-tax-lookup.md](api-customer-tax-lookup.md) | **ค้นชื่อ/ที่อยู่จากเลขผู้เสียภาษี — เติมฟอร์มลูกค้าอัตโนมัติ** |
     | [api-late-appointment.md](api-late-appointment.md) | คำขออนุมัตินัดหมายล่าช้า |
     | [api-cancel-appointment.md](api-cancel-appointment.md) | ยกเลิกนัดหมาย / คืนสถานะ |
     | [api-forgot-password.md](api-forgot-password.md) | ลืมรหัสผ่านด้วย OTP — 3 ขั้น |
@@ -258,7 +345,7 @@ docs:
 
     🔒 = ต้องแนบ JWT (อยู่ในกลุ่ม `auth_api`)
 
-    ### 1. Auth & Session — 7 เส้น
+    ### 1. Auth & Session
 
     | | Method | Path | ใช้ทำอะไร |
     |:---:|---|---|---|
@@ -266,6 +353,9 @@ docs:
     | | `GET` | `verify-company-code/{code}` | ตรวจ company code → คืน base URL ของบริษัท |
     | | `POST` | `login` | เข้าสู่ระบบด้วย username/password |
     | | `POST` | `login/google` | เข้าสู่ระบบด้วย Google (BukkhonID) |
+    | | `POST` | `login/bukkhon` | เข้าสู่ระบบผ่าน BukkhonID (OAuth) — ส่ง `code` → รายชื่อบริษัท + `bukkhon_token` |
+    | | `POST` | `login/bukkhon/company` | เลือกบริษัท → JWT (หรือ `409 link_required`) |
+    | | `POST` | `login/bukkhon/link` | ผูกบัญชีเดิมครั้งเดียว / สร้างบัญชีใหม่ → JWT |
     | | `GET` | `refresh` | ต่ออายุ token |
     | | `POST` | `forgot-password/otp` | ลืมรหัสผ่าน — ขอรหัส OTP เข้าอีเมล |
     | | `POST` | `forgot-password/verify-otp` | ยืนยัน OTP → ได้ `reset_token` |
@@ -275,6 +365,17 @@ docs:
     | 🔒 | `GET` | `logout` | ออกจากระบบ + เคลียร์ fcm_token |
     | 🔒 | `POST` | `update-password` | เปลี่ยนรหัสผ่าน |
     | 🔒 | `POST` | `connect/google` | เชื่อม/ยกเลิกการเชื่อมบัญชี Google · ผูกด้วย `bukkhon_id` ต้องมี `link_ticket` (ไม่งั้น 422) |
+
+    ### BukkhonID — คำเชิญ + เมนูโปรแกรม
+
+    | | Method | Path | ใช้ทำอะไร |
+    |:---:|---|---|---|
+    | 🔒 | `GET` | `bukkhon/invites` | คำเชิญเข้าบริษัทที่รอผู้ใช้ (ต้องเข้าด้วย BukkhonID ไม่งั้นได้ `available: false`) |
+    | 🔒 | `POST` | `bukkhon/invites/{member_id}/accept` | รับคำเชิญ → `can_enter` + `bukkhon_token` (ไม่ได้เข้าด้วย BukkhonID = `403 bukkhon_login_required`) |
+    | 🔒 | `POST` | `bukkhon/invites/{member_id}/decline` | ปฏิเสธคำเชิญ |
+    | 🔒 | `GET` | `bukkhon/programs` | เมนูโปรแกรมในเครือ BukkhonID (บัญชีที่ผูก BukkhonID แล้วก็ใช้ได้) |
+
+    รายละเอียดทุกฟิลด์ / ทุก response ดูแท็บ Docs ของโฟลเดอร์ `BukkhonID`
 
     ### ลืมรหัสผ่าน — `forgot-password/*`
 
@@ -329,7 +430,7 @@ docs:
     | 🔒 | `GET` | `calendar` | ตารางนัดหมายเดือนปัจจุบันของตัวเอง |
     | 🔒 | `GET` | `calendar/all/customer` | นัดหมายทั้งบริษัท (ทุกเซลส์) |
 
-    ### 5. Customer — 8 เส้น
+    ### 5. Customer — 9 เส้น
 
     | | Method | Path | ใช้ทำอะไร |
     |:---:|---|---|---|
@@ -341,6 +442,7 @@ docs:
     | 🔒 | `DELETE` | `customer/delete/{id}` | ลบลูกค้า (soft delete) |
     | 🔒 | `GET` | `api/customer/purchased-product/{id}` | สินค้าที่ลูกค้ารายนี้เคยซื้อ |
     | 🔒 | `GET` | `contact-type` | ประเภทการติดต่อ |
+    | 🔒 | `GET` | `customer/tax-lookup` | 🆕 ค้นชื่อ/ที่อยู่จากเลขภาษี (ทะเบียน VAT สรรพากร) — ไม่บันทึก |
 
     ### 6. Relationship (แผนการติดต่อ) — 7 เส้น
 
@@ -473,6 +575,9 @@ docs:
 
     ### `POST login/google`
     `{id_token, device_id?}` → โครงสร้างเดียวกับ `/login`
+
+    ### `POST login/bukkhon` · `login/bukkhon/company` · `login/bukkhon/link`
+    เข้าสู่ระบบผ่าน BukkhonID แบบ OAuth + PKCE (ใช้ client เว็บ ไม่มี secret ในแอป) · ยิงที่โดเมนกลางได้ · ทุกเส้นตอบ error รูป `{success:false, code, message}` แยกกรณีด้วย `code` · JWT ที่ได้ใช้กับ `company.api_url` เท่านั้น · รายละเอียดดูแท็บ Docs ของ `Auth / login-bukkhon (1–3)`
 
     ### `GET refresh`
     แนบ token เดิม (หมดอายุแล้วก็ได้) → `{access_token, token_type, expires_in}` **แบบ flat** ไม่ห่อใน `token`
@@ -710,6 +815,27 @@ docs:
 
     ### `GET contact-type`
     → `{contact_types: [...]}`
+    ### `GET customer/tax-lookup?tax_id={13 หลัก}&branch={เลขสาขา}` 🆕
+    ค้นชื่อ/ที่อยู่จากทะเบียน VAT ของกรมสรรพากร (เซิร์ฟเวอร์ยิงให้) เพื่อเติมฟอร์มสร้าง/แก้ไขลูกค้า — **ไม่บันทึกอะไร**
+
+    | พารามิเตอร์ | บังคับ | กติกา |
+    |---|:---:|---|
+    | `tax_id` | ✅ | 13 หลัก มีขีด/ช่องว่างได้ · check digit ผิด = 422 (ไม่ยิงสรรพากร) |
+    | `branch` | | ตัวเลข 1–5 หลัก · ไม่ส่ง / ว่าง / `00000` = สำนักงานใหญ่ |
+
+    ```json
+    { "success": true, "found": true,
+      "data": { "tax_id": "0107542000011", "name": "ซีพี ออลล์", "full_name": "บริษัท ซีพี ออลล์ จำกัด (มหาชน)",
+                "is_person": false, "branch_number": "00000", "branch_label": "สำนักงานใหญ่",
+                "address": "313 อาคารซี.พี.ทาวเวอร์ ชั้น 24 ถนนสีลม",
+                "province": 10, "district": 1004, "subdistrict": 100402, "zip_code": "10500",
+                "province_name": "กรุงเทพมหานคร", "district_name": "บางรัก", "subdistrict_name": "สีลม", "source": "rd_vat" } }
+    ```
+
+    - ไม่พบ → 200 `{success: true, found: false, message}` (แสดง `message` ตามที่ได้) · ค้นเจอเฉพาะรายที่จด VAT
+    - `name` → `customer_name` (ตัดคำนำหน้าแล้ว) · `full_name` ไว้แสดงเท่านั้น · `province`/`district`/`subdistrict` เป็น **code** และเป็น `null` ได้ (ระดับที่จับคู่ไม่ได้และระดับล่าง)
+    - 422 `tax_id`/`branch` ผิด · 429 เกิน 20 ครั้ง/นาที/ผู้ใช้ (ห้าม retry อัตโนมัติ) · 503 สรรพากรไม่ตอบใน 8 วินาที → ตั้ง timeout แอป ≥ 15 วินาที
+    - รายละเอียดเต็ม (วิธีเซ็ตค่าลงฟอร์ม, dialog ถามก่อนทับ, สูตร check digit) → docs ของ `customer / tax-lookup` หรือ [api-customer-tax-lookup.md](api-customer-tax-lookup.md)
 
     ---
 
@@ -1521,7 +1647,7 @@ docs:
 
     ---
 
-    *อัปเดตล่าสุด: 2026-09-22 · อ้างอิงจาก [`routes/api/api_v1.php`](../routes/api/api_v1.php)*
+    *อัปเดตล่าสุด: 2026-11-27 · อ้างอิงจาก [`routes/api/api_v1.php`](../routes/api/api_v1.php)*
   type: text/markdown
 bundled: false
 extensions:

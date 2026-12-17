@@ -1,7 +1,26 @@
 info:
-  name: Order
+  name: Order — ใบสั่งขาย / ติดตามเก็บเงิน
   type: folder
-  seq: 10
+  seq: 13
 
 request:
   auth: inherit
+
+docs: |-
+  # Order — ใบสั่งขาย / ติดตามเก็บเงิน
+
+  > token: `{{token}}` · token ได้อัตโนมัติหลังรัน `login` (ดูหน้า docs ของ collection)
+
+  รายการใบสั่งขาย, รายละเอียด, ฟอร์มแก้ไข, อัปเดต (มีแบบแนบรูป), สถานะชำระเงิน, อัปโหลดสลิป และรายการติดตามเก็บเงิน
+
+  ## Requests
+  | Request | Method | Path (`/api/v1/…`) | Auth |
+  |---|---|---|---|
+  | `Order_list` | `GET` | `order/list` | token |
+  | `edit-Order` | `GET` | `order/edit-api/1` | token |
+  | `Update-Order` | `POST` | `order/update-api/6` | token |
+  | `Update-Order-with-image` | `POST` | `order/update-api/1` | token |
+  | `Billing_list` | `GET` | `billing/list` | token |
+  | `order-details` | `GET` | `api/order/details/1` | token |
+  | `upload-slip` | `POST` | `order/uploade/slip/1` | token |
+  | `update-payment-status` | `POST` | `order/update/status/payment/1` | token |

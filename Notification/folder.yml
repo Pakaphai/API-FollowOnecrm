@@ -1,7 +1,29 @@
 info:
-  name: Notification
+  name: Notification — แจ้งเตือน / FCM
   type: folder
-  seq: 13
+  seq: 5
 
 request:
   auth: inherit
+
+docs: |-
+  # Notification — แจ้งเตือน / FCM
+
+  > token: `{{token}}` · token ได้อัตโนมัติหลังรัน `login` (ดูหน้า docs ของ collection)
+
+  กล่องแจ้งเตือน, ตัวเลข badge, อ่าน/ลบแจ้งเตือน และบันทึก FCM token ของเครื่อง
+
+  ## Requests
+  | Request | Method | Path (`/api/v1/…`) | Auth |
+  |---|---|---|---|
+  | `device-token` | `POST` | `device-token` | token |
+  | `get-notification` | `GET` | `notifications` | token |
+  | `notifications/unread-count` | `GET` | `notifications/unread-count` | token |
+  | `read-notifications` | `POST` | `notifications/c93dc213-0817-40cc-aeb3-04b283a83323/read` | token |
+  | `read-all-notifications` | `POST` | `notifications/read-all` | token |
+  | `delete-notification` | `DELETE` | `notifications/c93dc213-0817-40cc-aeb3-04b283a83323` | token |
+  | `delete-notifications-bulk` | `DELETE` | `notifications` | token |
+  | `delete-notifications-bulk-post` | `POST` | `notifications/delete` | token |
+
+  ## หมายเหตุ
+  - id แจ้งเตือนเป็น UUID — copy จาก `get-notification` มาใส่ใน URL ของเส้นอ่าน/ลบ

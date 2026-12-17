@@ -19,7 +19,7 @@ http:
   auth:
     type: apikey
     key: X-POS-Api-Key
-    value: c06a89cda89c8c655c05c8ac74f1cbbd4f043bcbd0fcd93fd4efcaac64329588
+    value: "{{pos_api_key}}"
     placement: header
 
 settings:

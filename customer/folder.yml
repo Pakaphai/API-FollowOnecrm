@@ -1,7 +1,32 @@
 info:
-  name: customer
+  name: customer — ลูกค้า
   type: folder
   seq: 7
 
 request:
   auth: inherit
+
+docs: |-
+  # customer — ลูกค้า
+
+  > token: `{{token}}` · token ได้อัตโนมัติหลังรัน `login` (ดูหน้า docs ของ collection)
+
+  สร้าง/แก้ไข/ลบ/ค้นหาลูกค้า, สินค้าที่ลูกค้าเคยซื้อ, เงื่อนไขเครดิต, ปฏิทินนัดของลูกค้าทั้งหมด และ **ค้นชื่อ/ที่อยู่จากเลขภาษี (`tax-lookup`)**
+
+  ## Requests
+  | Request | Method | Path (`/api/v1/…`) | Auth |
+  |---|---|---|---|
+  | `create-customer` | `POST` | `create-customer` | token |
+  | `update-customer` | `POST` | `customer/update/1215` | token |
+  | `dalete-customer` | `DELETE` | `customer/delete/9999` | token |
+  | `edit-customer` | `GET` | `customer/edit/6` | token |
+  | `show-all-customer-page` | `GET` | `getCustomer-detail` | token |
+  | `purchased-product` | `GET` | `api/customer/purchased-product/6` | token |
+  | `calendar-all-customer` | `GET` | `calendar/all/customer` | token |
+  | `get-customer-id` | `GET` | `getcustomer/detail/byid/6` | token |
+  | `credit-terms` | `GET` | `credit-terms` | token |
+  | `tax-lookup (ค้นชื่อ/ที่อยู่จากเลขภาษี)` | `GET` | `customer/tax-lookup` | token |
+
+  ## หมายเหตุ
+  - `tax-lookup` แค่ค้นข้อมูลจากกรมสรรพากร ไม่บันทึก — ใช้เติมฟอร์มก่อนเรียก `create-customer` / `update-customer`
+  - `dalete-customer` ลบจริง — ตัวอย่างตั้ง id เป็น 9999 ไว้กันกดพลาด

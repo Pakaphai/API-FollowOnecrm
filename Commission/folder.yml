@@ -1,7 +1,21 @@
 info:
-  name: Commission
+  name: Commission — ค่าคอมมิชชั่น
   type: folder
-  seq: 18
+  seq: 15
 
 request:
   auth: inherit
+
+docs: |-
+  # Commission — ค่าคอมมิชชั่น
+
+  > token: `{{token}}` · token ได้อัตโนมัติหลังรัน `login` (ดูหน้า docs ของ collection)
+
+  ค่าคอมของฉัน (การ์ดสรุป + รายละเอียดใบ) และรายงานค่าคอมของเซลส์
+
+  ## Requests
+  | Request | Method | Path (`/api/v1/…`) | Auth |
+  |---|---|---|---|
+  | `get-my-commission` | `GET` | `my/commission` | token |
+  | `get-my-commission-detail` | `GET` | `my/commission/2` | token |
+  | `get-seller-report-commissions` | `GET` | `reports/seller/commissions` | token |

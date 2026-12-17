@@ -1,7 +1,25 @@
 info:
-  name: user
+  name: user — โปรไฟล์ผู้ใช้
   type: folder
-  seq: 6
+  seq: 2
 
 request:
   auth: inherit
+
+docs: |-
+  # user — โปรไฟล์ผู้ใช้
+
+  > token: `{{token}}` · token ได้อัตโนมัติหลังรัน `login` (ดูหน้า docs ของ collection)
+
+  ดู/แก้ไขโปรไฟล์ เปลี่ยนรหัสผ่าน และลบผู้ใช้
+
+  ## Requests
+  | Request | Method | Path (`/api/v1/…`) | Auth |
+  |---|---|---|---|
+  | `get-profile-id` | `GET` | `profilelist/4` | token |
+  | `delete-User` | `DELETE` | `delete-user/4` | token |
+  | `update-password` | `POST` | `update-password` | token |
+  | `update-user` | `POST` | `user/update/4` | token |
+
+  ## หมายเหตุ
+  - `profilelist/{id}`, `user/update/{id}`, `delete-user/{id}` ใช้ id ผู้ใช้ — เปลี่ยนเลขใน URL ตามข้อมูลของ environment ที่ทดสอบ

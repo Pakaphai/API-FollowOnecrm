@@ -1,7 +1,21 @@
 info:
-  name: contact
+  name: contact — ผู้ติดต่อของลูกค้า
   type: folder
-  seq: 9
+  seq: 8
 
 request:
   auth: inherit
+
+docs: |-
+  # contact — ผู้ติดต่อของลูกค้า
+
+  > token: `{{token}}` · token ได้อัตโนมัติหลังรัน `login` (ดูหน้า docs ของ collection)
+
+  รายชื่อผู้ติดต่อของลูกค้าแต่ละราย และเพิ่มผู้ติดต่อ
+
+  ## Requests
+  | Request | Method | Path (`/api/v1/…`) | Auth |
+  |---|---|---|---|
+  | `contact_customer_store` | `POST` | `customer/contact/customer/store` | token |
+  | `contact_customer_index` | `GET` | `customer/contact/customer/3` | token |
+  | `get_customer_detail` | `GET` | `getcustomer/detail/byid/4` | token |

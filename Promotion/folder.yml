@@ -1,7 +1,20 @@
 info:
-  name: Promotion
+  name: Promotion — โปรโมชัน
   type: folder
-  seq: 15
+  seq: 11
 
 request:
   auth: inherit
+
+docs: |-
+  # Promotion — โปรโมชัน
+
+  > token: `{{token}}` · token ได้อัตโนมัติหลังรัน `login` (ดูหน้า docs ของ collection)
+
+  โปรโมชันที่ใช้ได้ ณ วันที่ และตรวจส่วนลดของสินค้าตามจำนวน/หน่วย
+
+  ## Requests
+  | Request | Method | Path (`/api/v1/…`) | Auth |
+  |---|---|---|---|
+  | `check_promotion` | `GET` | `promotion/check` | token |
+  | `active_promotions` | `GET` | `promotion/active` | token |

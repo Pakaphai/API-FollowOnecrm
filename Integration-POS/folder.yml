@@ -1,7 +1,7 @@
 info:
-  name: Integration-POS
+  name: Integration-POS — เชื่อมระบบหน้าร้าน (server-to-server)
   type: folder
-  seq: 20
+  seq: 18
 
 request:
   auth:

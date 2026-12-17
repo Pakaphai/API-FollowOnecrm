@@ -1,7 +1,25 @@
 info:
-  name: data
+  name: data — ข้อมูลตั้งต้น (master)
   type: folder
   seq: 3
 
 request:
   auth: inherit
+
+docs: |-
+  # data — ข้อมูลตั้งต้น (master)
+
+  > token: `{{token}}` · token ได้อัตโนมัติหลังรัน `login` (ดูหน้า docs ของ collection)
+
+  ข้อมูลตั้งต้นที่แอปโหลดครั้งแรก: master ลูกค้า (ประเภทธุรกิจ/จังหวัด ฯลฯ), ประเภทการติดต่อ และตั้งค่าเอกสารขาย
+
+  ## Requests
+  | Request | Method | Path (`/api/v1/…`) | Auth |
+  |---|---|---|---|
+  | `contact_type_api` | `GET` | `contact-type` | token |
+  | `get-CustomerMaster` | `GET` | `master-data` | token |
+  | `sales-document-setting` | `GET` | `sales-document-setting` | token |
+  | `update-sales-document-setting` | `POST` | `sales-document-setting` | token |
+
+  ## หมายเหตุ
+  - `sales-document-setting` (POST) แก้ค่าระดับบริษัท — มีผลกับทุกคนในบริษัท ระวังเมื่อยิงบน UAT ที่คนอื่นใช้อยู่

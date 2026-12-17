@@ -1,7 +1,37 @@
 info:
-  name: Auth
+  name: Auth — เข้าระบบ / token / ลืมรหัสผ่าน
   type: folder
-  seq: 14
+  seq: 1
 
 request:
   auth: inherit
+
+docs: |-
+  # Auth — เข้าระบบ / token / ลืมรหัสผ่าน
+
+  > token: public / `{{token}}` · token ได้อัตโนมัติหลังรัน `login` (ดูหน้า docs ของ collection)
+
+  หา URL บริษัท, login ด้วย Google, login ผ่าน BukkhonID (OAuth), ต่ออายุ token, logout, เชื่อมบัญชี Google และลืมรหัสผ่านด้วย OTP
+
+  > `login` (อีเมล/username + รหัสผ่าน) อยู่ที่ราก collection ไม่ได้อยู่ในโฟลเดอร์นี้
+
+  ## Requests
+  | Request | Method | Path (`/api/v1/…`) | Auth |
+  |---|---|---|---|
+  | `GetDomainByCompayCode` | `GET` | `verify-company-code/{company_code}` | public |
+  | `login-googleAuth` | `POST` | `login/google` | public |
+  | `refresh (ต่ออายุ token)` | `GET` | `refresh` | token |
+  | `logout` | `GET` | `logout` | token |
+  | `connect/google` | `POST` | `connect/google` | token |
+  | `forgot-password-otp` | `POST` | `forgot-password/otp` | public |
+  | `forgot-password-verify-otp` | `POST` | `forgot-password/verify-otp` | public |
+  | `forgot-password-reset` | `POST` | `forgot-password/reset` | public |
+  | `login-bukkhon (1 ส่ง code)` | `POST` | `login/bukkhon` | public |
+  | `login-bukkhon (2 เลือกบริษัท)` | `POST` | `login/bukkhon/company` | public |
+  | `login-bukkhon (3 ผูกบัญชีเดิม)` | `POST` | `login/bukkhon/link` | public |
+
+  ## หมายเหตุ
+  - เส้น `verify-company-code`, `login/google`, `forgot-password/*` เป็น **public** (ไม่ต้องมี token)
+  - `login/google` และ `refresh` มี after-response script ตั้ง `{{token}}` ให้อัตโนมัติ · `logout` ล้าง `{{token}}` ให้
+  - `login/bukkhon*` (เข้าสู่ระบบผ่าน BukkhonID แบบ OAuth + PKCE) ยิงที่โดเมนกลาง · script เก็บ `{{bukkhon_token}}` → `{{bukkhon_link_token}}` → `{{token}}` ให้ตามขั้น · JWT ที่ได้ใช้กับ `company.api_url` เท่านั้น (ตั้ง `sale_uat` ตามนั้น) · ยังรอ BukkhonID ลงทะเบียน `redirect_uri` ของแอป
+  - `verify-company-code` ยิงที่โดเมนกลาง (`uat-followonecrm.com`) ไม่ใช่ subdomain บริษัท — ได้ `url` ของบริษัทกลับมาไปตั้งเป็น `sale_uat`

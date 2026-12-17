@@ -1,7 +1,20 @@
 info:
-  name: Product
+  name: Product — สินค้า
   type: folder
-  seq: 4
+  seq: 10
 
 request:
   auth: inherit
+
+docs: |-
+  # Product — สินค้า
+
+  > token: `{{token}}` · token ได้อัตโนมัติหลังรัน `login` (ดูหน้า docs ของ collection)
+
+  รายการสินค้า + ราคาแยกหน่วยนับ และสินค้าใกล้หมด (`low_stock=1`)
+
+  ## Requests
+  | Request | Method | Path (`/api/v1/…`) | Auth |
+  |---|---|---|---|
+  | `List-product` | `GET` | `productlist` | token |
+  | `List-low-stock-product` | `GET` | `productlist` | token |

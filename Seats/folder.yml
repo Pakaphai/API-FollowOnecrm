@@ -1,7 +1,20 @@
 info:
-  name: Seats
+  name: Seats — โควตาที่นั่ง
   type: folder
   seq: 17
 
 request:
   auth: inherit
+
+docs: |-
+  # Seats — โควตาที่นั่ง
+
+  > token: `{{token}}` · token ได้อัตโนมัติหลังรัน `login` (ดูหน้า docs ของ collection)
+
+  ดู/ปรับจำนวนผู้ใช้ที่เปิดใช้งานตามโควตาแพ็กเกจ
+
+  ## Requests
+  | Request | Method | Path (`/api/v1/…`) | Auth |
+  |---|---|---|---|
+  | `get_seats` | `GET` | `seats` | token |
+  | `update_seats` | `POST` | `seats` | token |

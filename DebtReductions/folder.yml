@@ -1,7 +1,24 @@
 info:
-  name: DebtReductions
+  name: DebtReductions — ใบลดหนี้
   type: folder
-  seq: 12
+  seq: 14
 
 request:
   auth: inherit
+
+docs: |-
+  # DebtReductions — ใบลดหนี้
+
+  > token: `{{token}}` · token ได้อัตโนมัติหลังรัน `login` (ดูหน้า docs ของ collection)
+
+  รายการ/รายละเอียด/สร้าง/ลบใบลดหนี้ พร้อมเส้นช่วยเลือกใบสั่งขายและรายการสินค้าของลูกค้า
+
+  ## Requests
+  | Request | Method | Path (`/api/v1/…`) | Auth |
+  |---|---|---|---|
+  | `list-debt-reduction` | `GET` | `debt-reduction/list` | token |
+  | `get-debt-reduction-detail` | `GET` | `debt-reduction/24` | token |
+  | `get-order-by-customer` | `GET` | `debt-reduction/orders/24` | token |
+  | `get-order-item` | `GET` | `debt-reduction/order-items/9` | token |
+  | `create-debt-reduction` | `POST` | `debt-reduction/store` | token |
+  | `delete-debt-reduction` | `DELETE` | `debt-reduction/delete/6` | token |

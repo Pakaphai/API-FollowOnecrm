@@ -1,0 +1,62 @@
+info:
+  name: refresh (ต่ออายุ token)
+  type: http
+  seq: 3
+
+http:
+  method: GET
+  url: "{{sale_uat}}/api/v1/refresh"
+  auth:
+    type: bearer
+    token: "{{token}}"
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        // ได้ token ใหม่ → เขียนทับ {{token}} อัตโนมัติ
+        // เส้นนี้คืนแบบ flat (body.access_token) ไม่ได้ห่อใน body.token เหมือน /login
+        if (res.status === 200 && res.body && res.body.access_token) {
+          bru.setEnvVar("token", res.body.access_token);
+          bru.setEnvVar("token_expires_at", String(Date.now() + (res.body.expires_in || 3600) * 1000));
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+
+docs: |-
+  # GET /api/v1/refresh — ต่ออายุ token
+
+  > token: `{{token}}` เดิม (ส่งได้แม้หมดอายุแล้ว) · script ตั้ง `{{token}}` ใหม่ให้อัตโนมัติ
+
+  ```
+  GET /api/v1/refresh
+  Authorization: Bearer <token เดิม>
+  Accept: application/json
+  ```
+
+  อยู่ **นอก** `auth_api` จัดการ token exception เอง จึงส่ง token ที่หมดอายุแล้วมาได้
+
+  ## Response 200
+  ```json
+  { "access_token": "eyJ0eXAi...", "token_type": "bearer", "expires_in": 3600 }
+  ```
+
+  > ⚠️ **โครงสร้างต่างจาก `/login`** — เส้นนี้คืนแบบ flat ส่วน `/login` ห่อไว้ใน `token: {...}`
+
+  ส่ง `fcm_token` ของเครื่องมาใน query/body ได้ (ไม่บังคับ) — ถ้า refresh ไม่ผ่านเพราะหมดช่วงหรือถูก blacklist เซิร์ฟเวอร์จะล้าง fcm_token นั้นให้ เครื่องจะไม่ได้ push อีก
+
+  ## เมื่อไรควรเรียก
+  | สถานการณ์ | ทำอะไร |
+  |---|---|
+  | เรียกเส้นอื่นแล้วได้ 401 `code = token_expired` | เรียกเส้นนี้ แล้วยิง request เดิมซ้ำ |
+  | ได้ 401 `code = refresh_expired` | เกิน 14 วันนับจากออก token แรก → ต้อง login ใหม่ |
+  | ได้ 401 `code = token_invalid` | ไม่ได้ส่ง token / ผิดรูปแบบ / logout ไปแล้ว → ไปหน้า login |
+
+  | ค่า | env | ค่าปัจจุบัน |
+  |---|---|---|
+  | อายุ access token | `JWT_TTL` | 60 นาที |
+  | ต่ออายุได้ถึง | `JWT_REFRESH_TTL` | 14 วัน |

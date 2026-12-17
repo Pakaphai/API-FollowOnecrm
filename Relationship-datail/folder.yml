@@ -1,7 +1,32 @@
 info:
-  name: Relationship-datail
+  name: Relationship-detail — นัดหมาย / การติดต่อ
   type: folder
-  seq: 8
+  seq: 9
 
 request:
   auth: inherit
+
+docs: |-
+  # Relationship-detail — นัดหมาย / การติดต่อ
+
+  > token: `{{token}}` · token ได้อัตโนมัติหลังรัน `login` (ดูหน้า docs ของ collection)
+
+  สร้าง/แก้/ลบ/ยกเลิก/กู้คืนนัดหมาย, บันทึกผลการติดต่อ, สถานะนัดเลยกำหนดและส่งคำขอบันทึกย้อนหลัง
+
+  ## Requests
+  | Request | Method | Path (`/api/v1/…`) | Auth |
+  |---|---|---|---|
+  | `create-relationship-detail` | `POST` | `relationship-detail/create-contact` | token |
+  | `update-relationship-detail` | `POST` | `relationship-detail/create-contact` | token |
+  | `delete-relationship-detail` | `DELETE` | `relationship-detail/delete-contact/4` | token |
+  | `edit_relationship-detail` | `GET` | `relationship-detail/edit-contact/3` | token |
+  | `get_relationship_detail` | `GET` | `relationship-detail/6` | token |
+  | `calendar` | `GET` | `getcustomer/detail/byid/1` | token |
+  | `submit-relationship-detail` | `POST` | `relationship-detail/submit-contact/3` | token |
+  | `cancel-relationship-detail` | `POST` | `relationship-detail/cancel/3` | token |
+  | `restore-relationship-detail` | `POST` | `relationship-detail/restore/3` | token |
+  | `late-status` | `GET` | `relationship-detail/late-status/1` | token |
+  | `submit-late-request` | `POST` | `relationship-detail/late-request/8` | token |
+
+  ## หมายเหตุ
+  - นัดที่ "เสร็จแล้ว" ดูจาก `mode` ไม่ใช่ `follow_status_id`

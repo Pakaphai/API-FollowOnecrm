@@ -1,7 +1,25 @@
 info:
-  name: Policy
+  name: Policy — นโยบายความเป็นส่วนตัว / consent
   type: folder
-  seq: 16
+  seq: 6
 
 request:
   auth: inherit
+
+docs: |-
+  # Policy — นโยบายความเป็นส่วนตัว / consent
+
+  > token: public / `{{token}}` · token ได้อัตโนมัติหลังรัน `login` (ดูหน้า docs ของ collection)
+
+  อ่านนโยบายความเป็นส่วนตัว (public) และตรวจ/บันทึกการยอมรับของผู้ใช้
+
+  ## Requests
+  | Request | Method | Path (`/api/v1/…`) | Auth |
+  |---|---|---|---|
+  | `privacy_policy` | `GET` | `privacy-policy` | public |
+  | `privacy_policy_version` | `GET` | `privacy-policy/v/1.0` | public |
+  | `consent_status` | `GET` | `consent/status` | token |
+  | `consent_accept` | `POST` | `consent/accept` | token |
+
+  ## หมายเหตุ
+  - `privacy-policy`, `privacy-policy/v/{version}` ไม่ต้องใช้ token
